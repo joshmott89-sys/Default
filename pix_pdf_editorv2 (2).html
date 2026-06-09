@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pixel Master v4</title>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/downloadjs/1.4.8/download.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <style>
+        :root {
+            --bar-bg: rgba(28, 28, 32, 0.97);
+            --bar-border: #3a3a4a;
+            --accent: #7c6af7;
+            --accent-glow: rgba(124,106,247,0.25);
+            --danger: #f87171;
+            --success: #4ade80;
+            --text-muted: #888;
+            --btn-hover: rgba(255,255,255,0.07);
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            margin: 0; padding: 0;
+            background: #1a1a20;
+            color: white;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* ── TOP BAR ── */
+        .top-bar {
+            position: fixed; top: 0; left: 0; right: 0; height: 56px;
+            background: var(--bar-bg);
+            border-bottom: 1px solid var(--bar-border);
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 14px; z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+
+        .zoom-group {
+            display: flex; align-items: center; gap: 8px;
+            background: rgba(255,255,255,0.05);
+            padding: 4px 10px; border-radius: 8px;
+            border: 1px solid var(--bar-border);
+        }
+        .zoom-btn {
+            color: white; background: none; border: none;
+            font-size: 16px; font-weight: bold; width: 24px;
+            cursor: pointer; line-height: 1; padding: 0;
+            opacity: 0.7; transition: opacity 0.15s;
+        }
+        .zoom-btn:hover { opacity: 1; }
+        #zoom-level { font-size: 11px; color: var(--text-muted); min-width: 36px; text-align: center; }
+
+        .page-nav { display: flex; align-items: center; gap: 2px; }
+        .page-nav .btn-icon { font-size: 18px; }
+        #page-num { font-size: 12px; color: var(--text-muted); min-width: 54px; text-align: center; }
+
+        .page-actions { display: flex; align-items: center; gap: 2px; }
+        .page-sep { width: 1px; height: 20px; background: var(--bar-border); margin: 0 4px; }
+
+        /* ── BOTTOM TOOLBAR (2 rows, full width) ── */
+        #bottom-toolbar {
+            position: fixed; bottom: 0; left: 0; right: 0;
+            background: var(--bar-bg);
+            border-top: 1px solid var(--bar-border);
+            z-index: 100;
+            backdrop-filter: blur(10px);
+            display: flex; flex-direction: column;
+        }
+
+        .tool-row {
+            display: flex; align-items: center;
+            padding: 4px 8px; gap: 2px;
+            overflow-x: auto; overflow-y: hidden;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+        }
+        .tool-row::-webkit-scrollbar { display: none; }
+
+        .tool-row-label {
+            font-size: 9px; color: #555; text-transform: uppercase;
+            letter-spacing: 0.08em; padding: 0 6px; white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        /* divider between the two rows */
+        .row-divider {
+            height: 1px; background: var(--bar-border); margin: 0 10px;
+        }
+
+        .bar-sep { width: 1px; height: 22px; background: var(--bar-border); margin: 0 3px; flex-shrink: 0; }
+
+        /* ── BUTTONS ── */
+        .btn-icon {
+            background: none; border: none;
+            font-size: 20px; cursor: pointer; color: #ccc;
+            padding: 7px; border-radius: 10px;
+            display: inline-flex; align-items: center; justify-content: center;
+            transition: background 0.15s, transform 0.1s;
+            line-height: 1;
+        }
+        .btn-icon:hover { background: var(--btn-hover); }
+        .btn-icon:active { transform: scale(0.9); }
+        .btn-active {
+            color: var(--accent) !important;
+            background: var(--accent-glow) !important;
+            box-shadow: 0 0 0 1px var(--accent);
+        }
+        .btn-save { color: var(--success); }
+        .btn-danger { color: var(--danger); }
+
+        /* ── COLOR PICKER ── */
+        input[type="color"] {
+            appearance: none; -webkit-appearance: none;
+            border: 2px solid #555;
+            width: 30px; height: 30px; border-radius: 50%;
+            padding: 0; cursor: pointer; overflow: hidden;
+            background: transparent;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+        input[type="color"]::-webkit-color-swatch { border: none; border-radius: 50%; }
+
+        /* ── SLIDER ── */
+        #brushSize {
+            -webkit-appearance: none;
+            width: 72px; height: 4px;
+            background: #444; border-radius: 2px; cursor: pointer;
+            outline: none;
+        }
+        #brushSize::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px; height: 14px; border-radius: 50%;
+            background: var(--accent); cursor: pointer;
+        }
+
+        /* ── EXPORT MENU ── */
+        #export-menu {
+            position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
+            background: #252530; border: 1px solid var(--bar-border); border-radius: 14px;
+            padding: 8px; display: flex; flex-direction: column; gap: 3px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.6); z-index: 101; min-width: 220px;
+        }
+        .menu-item {
+            background: none; border: none; color: white;
+            padding: 11px 14px; text-align: left; font-size: 14px; border-radius: 8px;
+            cursor: pointer; transition: background 0.15s;
+        }
+        .menu-item:hover { background: var(--btn-hover); }
+        .menu-cancel { color: var(--text-muted); }
+
+        /* ── TEXT INPUT DIALOG ── */
+        #text-dialog {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: #252530; border: 1px solid var(--bar-border); border-radius: 16px;
+            padding: 20px; z-index: 200; min-width: 300px;
+            box-shadow: 0 16px 48px rgba(0,0,0,0.7);
+        }
+        #text-dialog h3 { margin: 0 0 14px; font-size: 15px; color: #ddd; }
+        #text-dialog input[type="text"] {
+            width: 100%; padding: 10px; background: #1a1a20;
+            border: 1px solid var(--bar-border); border-radius: 8px;
+            color: white; font-size: 15px; outline: none; margin-bottom: 10px;
+        }
+        #text-dialog input[type="text"]:focus { border-color: var(--accent); }
+        .dialog-row { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+        .dialog-row label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+        .dialog-row input[type="number"] {
+            width: 70px; padding: 7px; background: #1a1a20;
+            border: 1px solid var(--bar-border); border-radius: 8px;
+            color: white; font-size: 14px; outline: none;
+        }
+        .dialog-row input[type="number"]:focus { border-color: var(--accent); }
+        .dialog-btns { display: flex; gap: 8px; justify-content: flex-end; }
+        .dialog-btn {
+            padding: 8px 18px; border-radius: 8px; border: none;
+            font-size: 13px; cursor: pointer; transition: opacity 0.15s;
+        }
+        .dialog-btn:hover { opacity: 0.85; }
+        .dialog-btn-primary { background: var(--accent); color: white; }
+        .dialog-btn-cancel { background: #333; color: #ccc; }
+        #dialog-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+            z-index: 199; backdrop-filter: blur(3px);
+        }
+
+        /* ── VIEWPORT ── */
+        #viewport-window {
+            position: absolute; top: 56px; bottom: 100px; left: 0; right: 0;
+            overflow: auto;
+            background: #1a1a20;
+            background-image: radial-gradient(circle at 1px 1px, #2a2a35 1px, transparent 0);
+            background-size: 24px 24px;
+            text-align: center;
+            touch-action: pan-x pan-y;
+            -webkit-overflow-scrolling: touch;
+        }
+        .drawing-mode { touch-action: none !important; }
+
+        #canvas-wrapper {
+            display: inline-block; position: relative; margin: 36px auto;
+            box-shadow: 0 4px 40px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.05);
+            border-radius: 2px;
+        }
+
+        canvas { display: block; width: 100%; height: auto; position: absolute; top: 0; left: 0; }
+        #pdf-render { position: relative; z-index: 1; border-radius: 2px; }
+        #img-layer  { z-index: 2; }
+        #draw-layer { z-index: 3; }
+
+        .pointer-events-none { pointer-events: none; }
+        .hidden { display: none !important; }
+
+        /* ── LOADING ── */
+        #loading-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.85); z-index: 300;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: white; text-align: center;
+            backdrop-filter: blur(4px);
+        }
+        .spinner {
+            width: 40px; height: 40px; border: 3px solid #333;
+            border-top-color: var(--accent); border-radius: 50%;
+            animation: spin 0.8s linear infinite; margin-bottom: 14px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        #loading-text { font-size: 14px; color: #aaa; }
+
+        /* ── STATUS PILL ── */
+        #status-pill {
+            position: fixed; top: 65px; left: 50%; transform: translateX(-50%);
+            background: rgba(28,28,32,0.9); border: 1px solid var(--bar-border);
+            padding: 5px 14px; border-radius: 20px;
+            font-size: 12px; pointer-events: none; z-index: 90;
+            opacity: 0; transition: opacity 0.3s;
+            backdrop-filter: blur(6px);
+        }
+
+        /* ── EMPTY STATE ── */
+        #empty-state {
+            margin-top: 120px; color: #444; text-align: center; padding: 20px;
+        }
+        #empty-state .big-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.5; }
+        #empty-state p { font-size: 14px; margin: 4px 0; }
+
+        /* ── KEYBOARD HINT ── */
+        .kbd {
+            display: inline-block; background: #333; border: 1px solid #555;
+            border-radius: 4px; padding: 1px 5px; font-size: 10px; font-family: monospace;
+            vertical-align: middle;
+        }
+    </style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="top-bar">
+    <div style="display:flex; align-items:center; gap:10px;">
+        <label style="display:flex; align-items:center; gap:6px; background:var(--accent); color:white;
+                      padding:6px 14px; border-radius:8px; cursor:pointer; font-size:13px; font-weight:600;
+                      white-space:nowrap; user-select:none; line-height:1;">
+            <input type="file" id="pdfInputTop" accept="application/pdf,.pdf" style="display:none;">
+            📂 Open PDF
+        </label>
+        <div class="zoom-group">
+            <button class="zoom-btn" onclick="changeZoom(0.8)" title="Zoom Out">−</button>
+            <span id="zoom-level">100%</span>
+            <button class="zoom-btn" onclick="changeZoom(1.25)" title="Zoom In">+</button>
+        </div>
+    </div>
+
+    <!-- Page Navigation - always visible once PDF loaded -->
+    <div id="page-nav-group" style="display:flex; align-items:center; gap:4px;">
+        <button onclick="changePage(-1)" title="Previous Page"
+            style="background:#333; border:1px solid #555; color:white; border-radius:8px;
+                   padding:6px 14px; font-size:18px; cursor:pointer; line-height:1;">◀</button>
+        <span id="page-num" style="font-size:13px; color:#ccc; min-width:60px; text-align:center; background:#1a1a20;
+              padding:5px 10px; border-radius:8px; border:1px solid #444;">-- / --</span>
+        <button onclick="changePage(1)" title="Next Page"
+            style="background:#333; border:1px solid #555; color:white; border-radius:8px;
+                   padding:6px 14px; font-size:18px; cursor:pointer; line-height:1;">▶</button>
+
+        <!-- page-actions-group moved to page-tools-bar -->
+    </div>
+</div>
+
+<!-- STATUS PILL -->
+<div id="status-pill"></div>
+
+<!-- VIEWPORT -->
+<div id="viewport-window">
+    <div id="canvas-wrapper" class="hidden">
+        <canvas id="pdf-render"></canvas>
+        <canvas id="img-layer"></canvas>
+        <canvas id="draw-layer" class="pointer-events-none"></canvas>
+    </div>
+    <div id="empty-state">
+        <div class="big-icon">📄</div>
+        <p style="font-size: 18px; color: #666;">Open a PDF to get started</p>
+        <p style="color: #444; margin-top: 8px;">Tap <strong style="color:#7c6af7;">📂 Open PDF</strong> in the top bar, or drag &amp; drop a PDF here</p>
+    </div>
+</div>
+
+<!-- LOADING OVERLAY -->
+<div id="loading-overlay" class="hidden">
+    <div class="spinner"></div>
+    <div id="loading-text">Processing...</div>
+</div>
+
+<!-- TEXT INPUT DIALOG -->
+<div id="dialog-overlay" class="hidden" onclick="closeTextDialog()"></div>
+<div id="text-dialog" class="hidden">
+    <h3>Add Text</h3>
+    <input type="text" id="text-input" placeholder="Enter text…" />
+    <div class="dialog-row">
+        <label>Size (px)</label>
+        <input type="number" id="text-size" value="36" min="8" max="300" />
+        <label style="margin-left:10px;">Color</label>
+        <input type="color" id="text-color" value="#000000" style="width:26px;height:26px;" />
+    </div>
+    <div class="dialog-btns">
+        <button class="dialog-btn dialog-btn-cancel" onclick="closeTextDialog()">Cancel</button>
+        <button class="dialog-btn dialog-btn-primary" onclick="confirmAddText()">Add Text</button>
+    </div>
+</div>
+
+<!-- EXPORT MENU -->
+<div id="export-menu" class="hidden">
+    <button class="menu-item" onclick="savePdf()">📄 Save as PDF</button>
+    <button class="menu-item" onclick="saveAllImages()">📦 Export all pages (ZIP)</button>
+    <button class="menu-item" onclick="saveImage('jpeg')">🖼️ Save page as JPEG</button>
+    <button class="menu-item" onclick="saveImage('png')">🖼️ Save page as PNG</button>
+    <button class="menu-item menu-cancel" onclick="toggleMenu()">✕ Cancel</button>
+</div>
+
+<!-- BOTTOM TOOLBAR: 2 rows -->
+<div id="bottom-toolbar">
+
+    <!-- ROW 1: Page management (hidden until PDF loaded) -->
+    <div id="page-tools-bar" class="tool-row hidden">
+        <span class="tool-row-label">Page</span>
+        <button class="btn-icon" onclick="addBlankPage()" title="Add blank page after current">➕</button>
+        <button class="btn-icon btn-danger" onclick="removeCurrentPage()" title="Delete current page">🗑️</button>
+        <button class="btn-icon" onclick="moveCurrentPage(-1)" title="Move page earlier in document">🔼</button>
+        <button class="btn-icon" onclick="moveCurrentPage(1)" title="Move page later in document">🔽</button>
+        <div class="bar-sep"></div>
+        <label class="btn-icon" title="Append / merge another PDF" style="margin:0; cursor:pointer;">
+            <input type="file" id="mergeInput" accept="application/pdf,.pdf" style="display:none;">
+            📑
+        </label>
+        <span style="font-size:11px; color:#555; white-space:nowrap; flex-shrink:0;">Merge PDF</span>
+    </div>
+
+    <div class="row-divider"></div>
+
+    <!-- ROW 2: Drawing & annotation tools -->
+    <div class="tool-row">
+        <span class="tool-row-label">Draw</span>
+        <input type="color" id="colorPicker" value="#000000" title="Pen Color" style="flex-shrink:0;">
+        <input type="range" id="brushSize" min="1" max="30" value="4" title="Brush Size" style="flex-shrink:0;">
+        <button class="btn-icon" id="penBtn" onclick="setTool('pen')" title="Pen">✏️</button>
+        <button class="btn-icon" id="eraserBtn" onclick="setTool('eraser')" title="Eraser">🧹</button>
+
+        <div class="bar-sep"></div>
+        <span class="tool-row-label">Insert</span>
+        <button class="btn-icon" onclick="openTextDialog()" title="Add Text">🅰️</button>
+        <label class="btn-icon" title="Add Image" style="margin:0; cursor:pointer; flex-shrink:0;">
+            <input type="file" id="imgInput" accept="image/*" style="display:none;">
+            🖼️
+        </label>
+
+        <div class="bar-sep"></div>
+        <button class="btn-icon" onclick="undo()" title="Undo">↩️</button>
+        <button class="btn-icon" onclick="redo()" title="Redo">↪️</button>
+
+        <div class="bar-sep"></div>
+        <button class="btn-icon btn-save" onclick="toggleMenu()" title="Export / Save">💾</button>
+    </div>
+
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════
+// CONFIG
+// ════════════════════════════════════════════════════════
+const WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+if (typeof pdfjsLib !== 'undefined') pdfjsLib.GlobalWorkerOptions.workerSrc = WORKER_URL;
+// PDFLib is loaded via CDN script tag — access lazily to avoid race conditions
+function getPDFDocument() {
+    if (typeof PDFLib === 'undefined') throw new Error('pdf-lib failed to load. Check your internet connection.');
+    return PDFLib.PDFDocument;
+}
+
+// ════════════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════════════
+let pdfDoc = null, pdfProxy = null, currentPageObj = null;
+let totalPages = 0, pageNum = 1, scale = 1.0;
+let activeTool = 'hand'; // 'hand' | 'pen' | 'eraser'
+let pageAnnotations = {};   // { pageNum: dataURL } - draw layer snapshots
+let pageObjects = {};       // { pageNum: [{type,x,y,w,h,...}] } - images & text
+let undoStack = [], redoStack = [];
+const MAX_UNDO = 30;
+
+// ════════════════════════════════════════════════════════
+// DOM REFS
+// ════════════════════════════════════════════════════════
+const viewportWindow = document.getElementById('viewport-window');
+const wrapper        = document.getElementById('canvas-wrapper');
+const pdfCanvas      = document.getElementById('pdf-render');
+const imgCanvas      = document.getElementById('img-layer');
+const drawCanvas     = document.getElementById('draw-layer');
+const pdfCtx         = pdfCanvas.getContext('2d');
+const imgCtx         = imgCanvas.getContext('2d');
+const drawCtx        = drawCanvas.getContext('2d');
+const penBtn         = document.getElementById('penBtn');
+const eraserBtn      = document.getElementById('eraserBtn');
+const statusPill     = document.getElementById('status-pill');
+const colorPicker    = document.getElementById('colorPicker');
+const brushSize      = document.getElementById('brushSize');
+
+// ════════════════════════════════════════════════════════
+// FILE READING
+// ════════════════════════════════════════════════════════
+function readFileAsBytes(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(new Uint8Array(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsArrayBuffer(file);
+    });
+}
+
+// ════════════════════════════════════════════════════════
+// LOAD PDF
+// ════════════════════════════════════════════════════════
+async function loadInitialPdf(file) {
+    showLoading(true, 'Loading Document…');
+    try {
+        const fileData = await readFileAsBytes(file);
+        if (pdfProxy) { try { pdfProxy.destroy(); } catch (_) {} }
+
+        pdfDoc   = await getPDFDocument().load(fileData);
+        pdfProxy = await pdfjsLib.getDocument({ data: fileData }).promise;
+
+        totalPages = pdfProxy.numPages;
+        pageNum = 1;
+        pageAnnotations = {}; pageObjects = {};
+        scale = 1.0;
+        undoStack = []; redoStack = [];
+
+        document.getElementById('empty-state').classList.add('hidden');
+        document.getElementById('page-tools-bar').classList.remove('hidden');
+        wrapper.classList.remove('hidden');
+
+        await renderPage(pageNum);
+    } catch (err) {
+        alert('Error opening PDF: ' + err.message);
+        console.error(err);
+    } finally {
+        showLoading(false);
+    }
+}
+
+// Both top-bar and bottom-bar Open PDF inputs share the same handler
+document.getElementById('pdfInputTop').addEventListener('change', e => {
+    if (e.target.files[0]) loadInitialPdf(e.target.files[0]);
+    e.target.value = '';
+});
+
+// ════════════════════════════════════════════════════════
+// DRAG & DROP
+// ════════════════════════════════════════════════════════
+viewportWindow.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+viewportWindow.addEventListener('drop', e => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (file && file.type === 'application/pdf') loadInitialPdf(file);
+});
+
+// ════════════════════════════════════════════════════════
+// RENDER PAGE
+// ════════════════════════════════════════════════════════
+async function renderPage(num) {
+    document.getElementById('page-num').innerText = `${num} / ${totalPages}`;
+
+    if (currentPageObj && typeof currentPageObj.cleanup === 'function') {
+        try { currentPageObj.cleanup(); } catch (_) {}
+    }
+    currentPageObj = await pdfProxy.getPage(num);
+
+    const viewport = currentPageObj.getViewport({ scale: 2.0 });
+    [pdfCanvas, imgCanvas, drawCanvas].forEach(c => {
+        c.width = viewport.width;
+        c.height = viewport.height;
+    });
+
+    await currentPageObj.render({ canvasContext: pdfCtx, viewport }).promise;
+
+    // FIX: Restore draw layer, then capture initial history state
+    drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+    if (pageAnnotations[num]) {
+        await new Promise(resolve => {
+            const img = new Image();
+            img.onload = () => { drawCtx.drawImage(img, 0, 0); resolve(); };
+            img.src = pageAnnotations[num];
+        });
+    }
+    // Push initial combined state (draw + objects) after page load
+    undoStack = [{ drawData: drawCanvas.toDataURL(), objects: cloneObjects(pageObjects[pageNum]) }];
+    redoStack = [];
+
+    redrawObjects();
+    applyZoom();
+}
+
+// ════════════════════════════════════════════════════════
+// SYNC PDF VIEWER (after structural page changes)
+// ════════════════════════════════════════════════════════
+async function syncPdfViewer() {
+    showLoading(true, 'Updating Document…');
+    try {
+        const pdfBytes = await pdfDoc.save();
+        if (pdfProxy) { try { pdfProxy.destroy(); } catch (_) {} }
+        pdfProxy = await pdfjsLib.getDocument({ data: pdfBytes }).promise;
+
+        totalPages = pdfProxy.numPages;
+        if (pageNum > totalPages) pageNum = Math.max(1, totalPages);
+
+        await renderPage(pageNum);
+    } catch (err) {
+        alert('Error syncing PDF: ' + err.message);
+    } finally {
+        showLoading(false);
+    }
+}
+
+// ════════════════════════════════════════════════════════
+// PAGE MANAGEMENT
+// ════════════════════════════════════════════════════════
+function shiftAnnotations(startPage, offset) {
+    const newAnnotations = {}, newObjects = {};
+    const keys = [
+        ...Object.keys(pageAnnotations),
+        ...Object.keys(pageObjects)
+    ].map(Number);
+    const maxPage = Math.max(...keys, totalPages, 0);
+
+    for (let i = 1; i <= maxPage; i++) {
+        if (i < startPage) {
+            if (pageAnnotations[i]) newAnnotations[i] = pageAnnotations[i];
+            if (pageObjects[i])     newObjects[i]     = pageObjects[i];
+        } else {
+            const target = i + offset;
+            if (target > 0) {
+                if (pageAnnotations[i]) newAnnotations[target] = pageAnnotations[i];
+                if (pageObjects[i])     newObjects[target]     = pageObjects[i];
+            }
+        }
+    }
+    pageAnnotations = newAnnotations;
+    pageObjects = newObjects;
+}
+
+async function changePage(offset) {
+    if (!pdfDoc) return;
+    // Save current draw layer before leaving
+    pageAnnotations[pageNum] = drawCanvas.toDataURL();
+    const next = pageNum + offset;
+    if (next >= 1 && next <= totalPages) {
+        pageNum = next;
+        await renderPage(pageNum);
+    }
+}
+
+async function addBlankPage() {
+    if (!pdfDoc) return;
+    pageAnnotations[pageNum] = drawCanvas.toDataURL();
+    const currPage = pdfDoc.getPage(pageNum - 1);
+    const { width, height } = currPage.getSize();
+    pdfDoc.insertPage(pageNum, [width, height]);
+    shiftAnnotations(pageNum + 1, 1);
+    pageNum++;
+    await syncPdfViewer();
+}
+
+async function removeCurrentPage() {
+    if (!pdfDoc) return;
+    if (totalPages <= 1) { showStatus('Cannot remove the only page'); return; }
+    if (!confirm(`Delete page ${pageNum} of ${totalPages}?`)) return;
+    try {
+        pdfDoc.removePage(pageNum - 1);
+        delete pageAnnotations[pageNum];
+        delete pageObjects[pageNum];
+        shiftAnnotations(pageNum + 1, -1);
+        await syncPdfViewer();
+    } catch (err) { console.error('Failed to remove page:', err); }
+}
+
+async function moveCurrentPage(direction) {
+    if (!pdfDoc || totalPages <= 1) return;
+    const target = pageNum + direction;
+    if (target < 1 || target > totalPages) return;
+
+    showLoading(true, 'Moving Page…');
+    try {
+        pageAnnotations[pageNum] = drawCanvas.toDataURL();
+
+        // Swap annotation and objects
+        [pageAnnotations[pageNum], pageAnnotations[target]] =
+            [pageAnnotations[target], pageAnnotations[pageNum]];
+        [pageObjects[pageNum], pageObjects[target]] =
+            [pageObjects[target], pageObjects[pageNum]];
+
+        // Rebuild page order
+        const order = Array.from({ length: totalPages }, (_, i) => i);
+        [order[pageNum - 1], order[target - 1]] = [order[target - 1], order[pageNum - 1]];
+
+        const newDoc = await getPDFDocument().create();
+        const copiedPages = await newDoc.copyPages(pdfDoc, order);
+        copiedPages.forEach(p => newDoc.addPage(p));
+        pdfDoc = newDoc;
+        pageNum = target;
+
+        await syncPdfViewer();
+    } catch (err) {
+        alert('Error moving page: ' + err.message);
+        showLoading(false);
+    }
+}
+
+document.getElementById('mergeInput').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (!pdfDoc) { await loadInitialPdf(file); e.target.value = ''; return; }
+
+    showLoading(true, 'Merging Document…');
+    try {
+        pageAnnotations[pageNum] = drawCanvas.toDataURL();
+        const fileData = await readFileAsBytes(file);
+        const extraDoc = await getPDFDocument().load(fileData);
+        const copied = await pdfDoc.copyPages(extraDoc, extraDoc.getPageIndices());
+        copied.forEach(p => pdfDoc.addPage(p));
+        await syncPdfViewer();
+    } catch (err) {
+        alert('Error merging: ' + err.message);
+        console.error(err);
+    } finally {
+        showLoading(false);
+        e.target.value = '';
+    }
+});
+
+// ════════════════════════════════════════════════════════
+// TOOL MANAGEMENT
+// ════════════════════════════════════════════════════════
+function setTool(tool) {
+    // Toggle off if already active
+    activeTool = (activeTool === tool) ? 'hand' : tool;
+
+    const isDrawing = activeTool === 'pen' || activeTool === 'eraser';
+    drawCanvas.classList.toggle('pointer-events-none', !isDrawing);
+    viewportWindow.classList.toggle('drawing-mode', isDrawing);
+
+    penBtn.classList.toggle('btn-active', activeTool === 'pen');
+    eraserBtn.classList.toggle('btn-active', activeTool === 'eraser');
+
+    const labels = { hand: 'Hand Mode', pen: 'Pen Mode', eraser: 'Eraser Mode' };
+    showStatus(labels[activeTool]);
+}
+
+// ════════════════════════════════════════════════════════
+// DRAWING
+// ════════════════════════════════════════════════════════
+let isDrawing = false, lastX = 0, lastY = 0;
+
+function getCanvasPos(e) {
+    // FIX: Use drawCanvas (not viewportWindow) to correctly handle scroll offset
+    const rect = drawCanvas.getBoundingClientRect();
+    let cx = e.clientX, cy = e.clientY;
+    if (e.touches && e.touches.length) {
+        cx = e.touches[0].clientX;
+        cy = e.touches[0].clientY;
+    }
+    return {
+        x: (cx - rect.left) * (drawCanvas.width / rect.width),
+        y: (cy - rect.top)  * (drawCanvas.height / rect.height)
+    };
+}
+
+// Object drag state
+let activeObj = null, dragOffsetX = 0, dragOffsetY = 0;
+let lastTapTime = 0;
+
+function handleStart(e) {
+    if (!pdfDoc) return;
+
+    if (activeTool === 'pen' || activeTool === 'eraser') {
+        if (e.cancelable) e.preventDefault();
+        const pos = getCanvasPos(e);
+        isDrawing = true;
+        lastX = pos.x; lastY = pos.y;
+        // FIX: Begin a new path segment - ensures clean line start
+        drawCtx.beginPath();
+        drawCtx.moveTo(pos.x, pos.y);
+        return;
+    }
+
+    // Hand tool — handle object selection and double-tap deletion
+    const pos = getCanvasPos(e);
+    const now = Date.now();
+    const isDoubleTap = (now - lastTapTime) < 300;
+    lastTapTime = now;
+
+    const objs = pageObjects[pageNum] || [];
+    for (let i = objs.length - 1; i >= 0; i--) {
+        const o = objs[i];
+        if (pos.x >= o.x && pos.x <= o.x + o.w && pos.y >= o.y && pos.y <= o.y + o.h) {
+            if (isDoubleTap) {
+                objs.splice(i, 1);
+                redrawObjects();
+                saveStateToHistory();
+                if (e.cancelable) e.preventDefault();
+                showStatus('Object deleted — tap ↩️ to undo');
+                return;
+            }
+            activeObj = o;
+            dragOffsetX = pos.x - o.x;
+            dragOffsetY = pos.y - o.y;
+            o.isDragging = true;
+            redrawObjects();
+            if (e.cancelable) e.preventDefault();
+            return;
+        }
+    }
+    activeObj = null;
+}
+
+function handleMove(e) {
+    if (!pdfDoc) return;
+
+    if ((activeTool === 'pen' || activeTool === 'eraser') && isDrawing) {
+        if (e.cancelable) e.preventDefault();
+        const pos = getCanvasPos(e);
+        const size = parseInt(brushSize.value);
+        const scaleFactor = drawCanvas.width / 1000;
+
+        drawCtx.lineWidth = size * scaleFactor;
+        drawCtx.lineCap = 'round';
+        drawCtx.lineJoin = 'round';
+
+        if (activeTool === 'eraser') {
+            // FIX: True eraser using destination-out compositing
+            drawCtx.globalCompositeOperation = 'destination-out';
+            drawCtx.strokeStyle = 'rgba(0,0,0,1)';
+        } else {
+            drawCtx.globalCompositeOperation = 'source-over';
+            drawCtx.strokeStyle = colorPicker.value;
+        }
+
+        drawCtx.lineTo(pos.x, pos.y);
+        drawCtx.stroke();
+        drawCtx.beginPath();
+        drawCtx.moveTo(pos.x, pos.y);
+
+        lastX = pos.x; lastY = pos.y;
+        return;
+    }
+
+    if (activeObj) {
+        if (e.cancelable) e.preventDefault();
+        const pos = getCanvasPos(e);
+        activeObj.x = pos.x - dragOffsetX;
+        activeObj.y = pos.y - dragOffsetY;
+        redrawObjects();
+    }
+}
+
+function handleEnd() {
+    if (isDrawing) {
+        isDrawing = false;
+        // Reset composite operation after erasing
+        drawCtx.globalCompositeOperation = 'source-over';
+        drawCtx.beginPath();
+        saveStateToHistory();
+    }
+    if (activeObj) {
+        activeObj.isDragging = false;
+        activeObj = null;
+        redrawObjects();
+        saveStateToHistory();
+    }
+}
+
+// Attach events to drawCanvas for drawing tools, viewportWindow for object drag
+drawCanvas.addEventListener('mousedown',  handleStart, { passive: false });
+drawCanvas.addEventListener('mousemove',  handleMove,  { passive: false });
+drawCanvas.addEventListener('mouseup',    handleEnd);
+drawCanvas.addEventListener('touchstart', handleStart, { passive: false });
+drawCanvas.addEventListener('touchmove',  handleMove,  { passive: false });
+drawCanvas.addEventListener('touchend',   handleEnd);
+
+// Object dragging on the imgCanvas (below draw layer)
+imgCanvas.addEventListener('mousedown',  handleStart, { passive: false });
+imgCanvas.addEventListener('mousemove',  handleMove,  { passive: false });
+imgCanvas.addEventListener('mouseup',    handleEnd);
+imgCanvas.addEventListener('touchstart', handleStart, { passive: false });
+imgCanvas.addEventListener('touchmove',  handleMove,  { passive: false });
+imgCanvas.addEventListener('touchend',   handleEnd);
+
+// ════════════════════════════════════════════════════════
+// OBJECTS (IMAGES & TEXT)
+// ════════════════════════════════════════════════════════
+function measureTextObj(obj) {
+    imgCtx.font = `bold ${obj.size}px Arial`;
+    const metrics = imgCtx.measureText(obj.text);
+    obj.w = metrics.width;
+    // FIX: Measure BEFORE drawing to keep hit detection in sync
+    obj.h = obj.size * 1.4;
+}
+
+function drawObjectToCtx(ctx, obj) {
+    if (obj.type === 'text') {
+        ctx.font = `bold ${obj.size}px Arial`;
+        ctx.fillStyle = obj.color;
+        ctx.textBaseline = 'top';
+        ctx.fillText(obj.text, obj.x, obj.y);
+    } else {
+        ctx.drawImage(obj.img, obj.x, obj.y, obj.w, obj.h);
+    }
+}
+
+function redrawObjects() {
+    imgCtx.clearRect(0, 0, imgCanvas.width, imgCanvas.height);
+    (pageObjects[pageNum] || []).forEach(obj => {
+        // FIX: Measure text dimensions BEFORE drawing for accurate hit detection
+        if (obj.type === 'text') measureTextObj(obj);
+
+        drawObjectToCtx(imgCtx, obj);
+
+        if (obj.isDragging) {
+            imgCtx.strokeStyle = '#7c6af7';
+            imgCtx.lineWidth = 2;
+            imgCtx.setLineDash([4, 3]);
+            imgCtx.strokeRect(obj.x - 3, obj.y - 3, obj.w + 6, obj.h + 6);
+            imgCtx.setLineDash([]);
+        }
+    });
+}
+
+// ── TEXT DIALOG ──
+function openTextDialog() {
+    if (!pdfDoc) { showStatus('Open a PDF first'); return; }
+    document.getElementById('text-color').value = colorPicker.value;
+    document.getElementById('text-input').value = '';
+    document.getElementById('text-dialog').classList.remove('hidden');
+    document.getElementById('dialog-overlay').classList.remove('hidden');
+    setTimeout(() => document.getElementById('text-input').focus(), 50);
+}
+
+function closeTextDialog() {
+    document.getElementById('text-dialog').classList.add('hidden');
+    document.getElementById('dialog-overlay').classList.add('hidden');
+}
+
+function confirmAddText() {
+    const str = document.getElementById('text-input').value.trim();
+    if (!str) return;
+    const size  = parseInt(document.getElementById('text-size').value) || 36;
+    const color = document.getElementById('text-color').value;
+
+    if (!pageObjects[pageNum]) pageObjects[pageNum] = [];
+    const obj = { type: 'text', text: str, size, color, x: 100, y: 100, w: 0, h: 0, isDragging: false };
+    measureTextObj(obj);
+    pageObjects[pageNum].push(obj);
+    redrawObjects();
+    saveStateToHistory();
+    closeTextDialog();
+    showStatus('Drag to position • Double-tap to delete • ↩️ to undo');
+}
+
+// Enter key submits dialog
+document.getElementById('text-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') confirmAddText();
+    if (e.key === 'Escape') closeTextDialog();
+});
+
+// ── IMAGE INPUT ──
+document.getElementById('imgInput').addEventListener('change', e => {
+    if (!pdfDoc) { showStatus('Open a PDF first'); e.target.value = ''; return; }
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+            if (!pageObjects[pageNum]) pageObjects[pageNum] = [];
+            const w = Math.min(300, imgCanvas.width * 0.4);
+            const h = w * (img.height / img.width);
+            pageObjects[pageNum].push({ type: 'image', img, x: 60, y: 60, w, h, isDragging: false });
+            redrawObjects();
+            saveStateToHistory();
+            if (activeTool === 'pen' || activeTool === 'eraser') setTool('hand');
+            showStatus('Drag to position • Double-tap to delete • ↩️ to undo');
+        };
+        img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+});
+
+// ════════════════════════════════════════════════════════
+// UNDO / REDO — unified: covers draw strokes + objects
+// Each history entry = { drawData: dataURL, objects: deepCopy[] }
+// ════════════════════════════════════════════════════════
+function cloneObjects(objs) {
+    // Deep-clone objects array, preserving Image references
+    return (objs || []).map(o => ({ ...o }));
+}
+
+function saveStateToHistory() {
+    const entry = {
+        drawData: drawCanvas.toDataURL(),
+        objects:  cloneObjects(pageObjects[pageNum])
+    };
+    if (undoStack.length >= MAX_UNDO) undoStack.shift();
+    undoStack.push(entry);
+    redoStack = [];
+}
+
+async function applyHistoryEntry(entry) {
+    // Restore draw layer
+    await new Promise(resolve => {
+        const img = new Image();
+        img.onload = () => {
+            drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+            drawCtx.globalCompositeOperation = 'source-over';
+            drawCtx.drawImage(img, 0, 0);
+            resolve();
+        };
+        img.src = entry.drawData;
+    });
+    // Restore objects
+    pageObjects[pageNum] = cloneObjects(entry.objects);
+    redrawObjects();
+}
+
+async function undo() {
+    if (undoStack.length <= 1) { showStatus('Nothing to undo'); return; }
+    redoStack.push(undoStack.pop());
+    await applyHistoryEntry(undoStack[undoStack.length - 1]);
+}
+
+async function redo() {
+    if (!redoStack.length) { showStatus('Nothing to redo'); return; }
+    const entry = redoStack.pop();
+    undoStack.push(entry);
+    await applyHistoryEntry(entry);
+}
+
+// ════════════════════════════════════════════════════════
+// EXPORT / SAVE
+// ════════════════════════════════════════════════════════
+function flushCurrentPage() {
+    // Save draw layer for current page before any export
+    pageAnnotations[pageNum] = drawCanvas.toDataURL();
+}
+
+async function savePdf() {
+    toggleMenu();
+    const name = prompt('Filename:', 'document.pdf');
+    if (!name) return;
+    showLoading(true, 'Saving PDF…');
+    flushCurrentPage();
+    try {
+        const pages = pdfDoc.getPages();
+        for (let i = 1; i <= totalPages; i++) {
+            const page = pages[i - 1];
+            const { width, height } = page.getSize();
+
+            // Embed draw layer
+            if (pageAnnotations[i]) {
+                const png = await pdfDoc.embedPng(pageAnnotations[i]);
+                page.drawImage(png, { x: 0, y: 0, width, height });
+            }
+
+            // Embed objects (images & text)
+            const objs = pageObjects[i];
+            if (objs && objs.length) {
+                const mc  = document.createElement('canvas');
+                mc.width  = pdfCanvas.width;
+                mc.height = pdfCanvas.height;
+                const mx  = mc.getContext('2d');
+                objs.forEach(o => drawObjectToCtx(mx, o));
+                const png = await pdfDoc.embedPng(mc.toDataURL());
+                page.drawImage(png, { x: 0, y: 0, width, height });
+            }
+        }
+        download(await pdfDoc.save(), name, 'application/pdf');
+    } catch (err) {
+        alert('Error saving: ' + err.message);
+        console.error(err);
+    }
+    showLoading(false);
+}
+
+async function saveAllImages() {
+    toggleMenu();
+    const name = prompt('ZIP Filename:', 'pages');
+    if (!name) return;
+    showLoading(true, 'Zipping pages…');
+    flushCurrentPage();
+    const zip = new JSZip(), folder = zip.folder('pages');
+    try {
+        for (let i = 1; i <= totalPages; i++) {
+            const page = await pdfProxy.getPage(i);
+            const vp   = page.getViewport({ scale: 2 });
+            const c    = document.createElement('canvas');
+            c.width = vp.width; c.height = vp.height;
+            const ctx = c.getContext('2d');
+            await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+            if (pageAnnotations[i]) {
+                await new Promise(resolve => {
+                    const img = new Image();
+                    img.onload = () => { ctx.drawImage(img, 0, 0); resolve(); };
+                    img.src = pageAnnotations[i];
+                });
+            }
+            (pageObjects[i] || []).forEach(o => drawObjectToCtx(ctx, o));
+            folder.file(`page-${i}.jpg`, c.toDataURL('image/jpeg', 0.88).split(',')[1], { base64: true });
+        }
+        download(await zip.generateAsync({ type: 'blob' }), name + '.zip', 'application/zip');
+    } catch (err) {
+        alert('Error creating ZIP: ' + err.message);
+    }
+    showLoading(false);
+}
+
+function saveImage(fmt) {
+    toggleMenu();
+    flushCurrentPage();
+    const c   = document.createElement('canvas');
+    c.width   = pdfCanvas.width;
+    c.height  = pdfCanvas.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(pdfCanvas, 0, 0);
+    (pageObjects[pageNum] || []).forEach(o => drawObjectToCtx(ctx, o));
+    ctx.drawImage(drawCanvas, 0, 0);
+    const mimeType = fmt === 'png' ? 'image/png' : 'image/jpeg';
+    download(c.toDataURL(mimeType, 0.92), `page-${pageNum}.${fmt}`, mimeType);
+}
+
+// ════════════════════════════════════════════════════════
+// ZOOM
+// ════════════════════════════════════════════════════════
+function changeZoom(multiplier) {
+    scale = Math.max(0.2, Math.min(5, scale * multiplier));
+    applyZoom();
+}
+
+function applyZoom() {
+    document.getElementById('zoom-level').innerText = Math.round(scale * 100) + '%';
+    wrapper.style.width = (90 * scale) + 'vw';
+}
+
+// ════════════════════════════════════════════════════════
+// UI HELPERS
+// ════════════════════════════════════════════════════════
+function toggleMenu() {
+    document.getElementById('export-menu').classList.toggle('hidden');
+}
+
+function showLoading(visible, text) {
+    const overlay = document.getElementById('loading-overlay');
+    overlay.classList.toggle('hidden', !visible);
+    if (text) document.getElementById('loading-text').innerText = text;
+}
+
+let statusTimer = null;
+function showStatus(text) {
+    statusPill.innerText = text;
+    statusPill.style.opacity = 1;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => statusPill.style.opacity = 0, 3000);
+}
+
+// ════════════════════════════════════════════════════════
+// KEYBOARD SHORTCUTS
+// ════════════════════════════════════════════════════════
+document.addEventListener('keydown', e => {
+    // Don't fire inside text fields or dialogs
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) {
+        e.preventDefault(); redo(); return;
+    }
+
+    switch (e.key.toLowerCase()) {
+        case 'p': setTool('pen');    break;
+        case 'e': setTool('eraser'); break;
+        case 'h': setTool('hand');   break;
+        case 't': openTextDialog();  break;
+        case 's': if (!e.ctrlKey && !e.metaKey) toggleMenu(); break;
+        case '+': case '=': changeZoom(1.25); break;
+        case '-': changeZoom(0.8);  break;
+        case 'arrowleft':  if (pdfDoc) changePage(-1); break;
+        case 'arrowright': if (pdfDoc) changePage(1);  break;
+    }
+});
+</script>
+</body>
+</html>
