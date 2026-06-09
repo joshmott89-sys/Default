@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Gate Runner — Phase 7.1</title>
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    html, body { background:#0a0a0f; width:100%; height:100%; overflow:hidden; font-family:'Courier New',monospace; }
+    canvas { display:block; }
+
+    #overlay { position:fixed; inset:0; background:#0a0a0f; display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:9999; }
+    .screen { display:none; flex-direction:column; align-items:center; width:100%; }
+    .screen.active { display:flex; }
+
+    #screen-title h1  { color:#4af7ff; font-size:32px; margin-bottom:6px; }
+    #screen-title .sub{ color:#6366f1; font-size:13px; letter-spacing:4px; margin-bottom:20px; }
+    #screen-title p   { color:#aaaacc; font-size:13px; text-align:center; margin-bottom:32px; line-height:1.9; }
+    #goldBank { color:#eab308; font-size:15px; margin-bottom:28px; display:none; }
+    #goldBank span { font-size:20px; font-weight:bold; }
+    #screen-levels h2 { color:#4af7ff; font-size:24px; margin-bottom:24px; letter-spacing:2px; }
+    .level-card { width:300px; padding:16px 20px; margin-bottom:14px; border:2px solid #334155; border-radius:10px; background:#0f172a; display:flex; align-items:center; justify-content:space-between; }
+    .level-card.playable { border-color:#6366f1; cursor:pointer; }
+    .level-card.playable:active { background:#1e1b4b; }
+    .level-card.locked { opacity:0.4; }
+    .level-name { color:#e2e8f0; font-size:15px; font-weight:bold; }
+    .level-sub  { color:#64748b; font-size:11px; margin-top:3px; }
+    .level-badge { font-size:11px; padding:4px 10px; border-radius:4px; font-weight:bold; letter-spacing:1px; }
+    .badge-play   { background:#6366f1; color:#fff; }
+    .badge-locked { background:#334155; color:#64748b; }
+    #screen-pause h2 { color:#4af7ff; font-size:26px; margin-bottom:28px; letter-spacing:3px; }
+    .btn { font-family:'Courier New',monospace; font-size:16px; font-weight:bold; color:#fff; background:#6366f1; border:2px solid #a5b4fc; border-radius:8px; padding:12px 32px; box-shadow:0 4px 0 #3730a3; touch-action:manipulation; cursor:pointer; margin:6px 0; min-width:200px; text-align:center; -webkit-tap-highlight-color:transparent; }
+    .btn:active { transform:translateY(3px); box-shadow:none; }
+    .btn.danger { background:#ef4444; border-color:#fca5a5; box-shadow:0 4px 0 #991b1b; }
+    .btn.ghost  { background:transparent; border-color:#334155; color:#94a3b8; box-shadow:none; }
+    #errBox { color:#ff6666; font-size:12px; margin-top:14px; max-width:300px; text-align:center; display:none; }
+
+    #shop-panel { width:320px; background:#0f172a; border:1px solid #334155; border-radius:10px; padding:14px 16px; margin-bottom:20px; display:none; }
+    #shop-panel h3 { color:#eab308; font-size:13px; letter-spacing:3px; text-align:center; margin-bottom:12px; }
+    .upg-row { display:flex; align-items:center; justify-content:space-between; padding:6px 0; border-bottom:1px solid #1e293b; }
+    .upg-row:last-of-type { border-bottom:none; }
+    .upg-info { flex:1; }
+    .upg-name { color:#94a3b8; font-size:11px; letter-spacing:1px; }
+    .upg-stat { color:#e2e8f0; font-size:13px; font-weight:bold; margin-top:2px; }
+    .upg-buy { font-family:'Courier New',monospace; font-size:11px; font-weight:bold; color:#0f172a; background:#eab308; border:none; border-radius:5px; padding:6px 10px; cursor:pointer; touch-action:manipulation; min-width:72px; text-align:center; -webkit-tap-highlight-color:transparent; }
+    .upg-buy:active { opacity:0.7; }
+    .upg-buy.disabled { background:#334155; color:#64748b; cursor:default; pointer-events:none; }
+    .upg-buy.refund { background:#ef4444; color:#fff; width:100%; margin-top:10px; font-size:12px; letter-spacing:1px; }
+    .upg-buy.refund:active { opacity:0.7; }
+
+    #pauseBtn { position:fixed; top:8px; left:8px; z-index:1000; font-family:'Courier New',monospace; font-size:12px; font-weight:bold; color:#94a3b8; background:#0f172a; border:1px solid #334155; border-radius:6px; padding:5px 10px; cursor:pointer; touch-action:manipulation; display:none; -webkit-tap-highlight-color:transparent; }
+    #pauseBtn:active { opacity:0.7; }
+  </style>
+</head>
+<body>
+
+<button id="pauseBtn">&#9646;&#9646; PAUSE</button>
+
+<div id="overlay">
+  <div id="screen-title" class="screen active">
+    <h1>GATE RUNNER</h1>
+    <div class="sub">HORDE SCRAPER</div>
+    <p>Drag to move &bull; Auto-fire<br>Enemies LEFT &mdash; Gates RIGHT<br>Strafe the gap &bull; Don&rsquo;t lose your squad!</p>
+    <div id="goldBank">&#x1F4B0; Bank: <span id="bankAmt">0</span> Gold</div>
+    <div id="shop-panel">
+      <h3>&#x2605; UPGRADE SHOP &#x2605;</h3>
+      <div class="upg-row"><div class="upg-info"><div class="upg-name">STARTING SQUAD</div><div class="upg-stat" id="sq-stat">10 units (Lv 0)</div></div><button class="upg-buy" id="sq-btn">50&#x1F4B0;</button></div>
+      <div class="upg-row"><div class="upg-info"><div class="upg-name">BASE DAMAGE</div><div class="upg-stat" id="dmg-stat">1.0 dmg (Lv 0)</div></div><button class="upg-buy" id="dmg-btn">100&#x1F4B0;</button></div>
+      <div class="upg-row"><div class="upg-info"><div class="upg-name">FIRE RATE</div><div class="upg-stat" id="fire-stat">200ms (Lv 0)</div></div><button class="upg-buy" id="fire-btn">75&#x1F4B0;</button></div>
+      <button class="upg-buy refund" id="refund-btn">&#x21BA; RESET &amp; REFUND ALL</button>
+    </div>
+    <button class="btn" id="levelSelectBtn">LEVEL SELECT &#x276F;</button>
+    <div id="errBox"></div>
+  </div>
+
+  <div id="screen-levels" class="screen">
+    <h2>SELECT STAGE</h2>
+    <div class="level-card playable" id="lvl1-card">
+      <div><div class="level-name">STAGE 1: The Gate</div><div class="level-sub">Waves 1–10 &bull; Boss awaits</div></div>
+      <span class="level-badge badge-play">PLAY</span>
+    </div>
+    <div class="level-card locked">
+      <div><div class="level-name">STAGE 2: Unknown</div><div class="level-sub">Complete Stage 1 to unlock</div></div>
+      <span class="level-badge badge-locked">LOCKED</span>
+    </div>
+    <button class="btn ghost" id="backBtn">&#x276E; BACK</button>
+  </div>
+
+  <div id="screen-pause" class="screen">
+    <h2>&#9646;&#9646; PAUSED</h2>
+    <button class="btn" id="resumeBtn">&#x25BA; RESUME</button>
+    <button class="btn danger" id="quitBtn">&#x21A9; QUIT TO TITLE</button>
+  </div>
+</div>
+
+<script>
+// =============================================================================
+// CONSTANTS
+// =============================================================================
+const W = 480, H = 720;
+const BG           = 0x0a0a0f;
+const SQUAD0       = 10;
+const ESPD0        = 80;
+const ESPAWN0      = 600;
+const ESPAWN_MIN   = 200;
+const GSPAWN0      = 3000;
+const WAVE_MS      = 15000;
+const MAX_WAVE     = 10;
+const HEAVY_CH     = 0.05;
+const TITAN_CH     = 0.01;
+const DEFENSE_LINE = H - 130;
+const GOLD_SAVE    = 'gateRunner_totalGold';
+const UPGRADES_SAVE= 'gateRunner_upgrades';
+
+const BASIC_HP = 3;  const BASIC_ATK_DMG = 1;  const BASIC_ATK_RATE = 1000;
+const HEAVY_HP = 25; const HEAVY_ATK_DMG = 3;  const HEAVY_ATK_RATE = 1500;
+const TITAN_HP = 100;const TITAN_ATK_DMG = 10; const TITAN_ATK_RATE = 2000;
+const TITAN_SIZE = 70;
+const TITAN_COL  = 0x4a0404;
+
+const BOSS_HP       = 4000;
+const BOSS_SIZE     = 110;
+const BOSS_COL      = 0xff00ff;
+const BOSS_ATK_DMG  = 25;
+const BOSS_ATK_RATE = 3000;
+
+const DIV1_X       = W * 0.4;
+const DIV2_X       = W * 0.8;
+const DIVIDER_W    = 20;
+const DIVIDER_OPEN = 130;
+const WALL_FILL    = 0x1e293b;
+const WALL_EDGE    = 0x64748b;
+
+const GATE_W          = 86;
+const GATE_H          = 46;
+const GATE_LABEL_SIZE = 16;
+
+// Perspective vanishing point (shared by floor, walls, and projection math)
+const VP_X = W / 2;
+const VP_Y = -50;
+
+const UPG = {
+  squad: { base:10,  step:2,   costPer:25 },
+  dmg:   { base:1.0, step:0.5, costPer:50 },
+  fire:  { base:200, step:-15, costPer:40 },
+};
+
+const WEAPONS = {
+  rifle:      { tier:1, fireMs:200, dmg:1.5, spd:520,  aoe:0,  bw:5,  bh:14, col:0xf8fafc, label:'RIFLE'  },
+  machinegun: { tier:2, fireMs:60,  dmg:0.5, spd:600,  aoe:0,  bw:3,  bh:10, col:0xfde68a, label:'MG'     },
+  artillery:  { tier:3, fireMs:500, dmg:3,   spd:350,  aoe:80, bw:12, bh:12, col:0xff8800, label:'MORTAR'  },
+  sniper:     { tier:3, fireMs:400, dmg:8,   spd:1000, aoe:0,  bw:3,  bh:32, col:0xfbbf24, label:'SNIPER'  },
+  rocket:     { tier:2, fireMs:150, dmg:1.5, spd:400,  aoe:40, bw:10, bh:10, col:0xf97316, label:'ROCKET'  },
+};
+const WEP_COLS = { rifle:'#f8fafc', machinegun:'#fde68a', artillery:'#ff8800', sniper:'#fbbf24', rocket:'#f97316' };
+
+const GDEFS_WEAPON = [
+  { lbl:'MACHINEGUN', weaponKey:'machinegun', col:0xeab308, bdr:0xfde68a, lock:15, w:2, fn:p=>{ p.setWeapon('machinegun'); } },
+  { lbl:'MORTAR',     weaponKey:'artillery',  col:0xeab308, bdr:0xfde68a, lock:24, w:1, fn:p=>{ p.setWeapon('artillery'); } },
+  { lbl:'RIFLE',      weaponKey:'rifle',      col:0xeab308, bdr:0xfde68a, lock:9,  w:1, fn:p=>{ p.setWeapon('rifle'); } },
+  { lbl:'SNIPER',     weaponKey:'sniper',     col:0xeab308, bdr:0xfde68a, lock:20, w:1, fn:p=>{ p.setWeapon('sniper'); } },
+  { lbl:'ROCKET',     weaponKey:'rocket',     col:0xeab308, bdr:0xfde68a, lock:20, w:1, fn:p=>{ p.setWeapon('rocket'); } },
+  { lbl:'DMG +1',   col:0xeab308, bdr:0xfde68a, lock:15, w:2, fn:p=>{ p.dmgBonus+=1; } },
+  { lbl:'RATE++',   col:0x6366f1, bdr:0xa5b4fc, lock:9,  w:2, fn:p=>{ p.fireBonus=Math.max(0.4,p.fireBonus-0.1); p.resetFire(); } },
+  { lbl:'SPREAD+1', col:0x6366f1, bdr:0xa5b4fc, lock:9,  w:2, fn:p=>{ p.spread=Math.min(5,p.spread+1); } },
+];
+
+const GDEFS_COMP = [
+  { lbl:'+5',   col:0x22c55e, bdr:0x86efac, lock:0, w:3, fn:p=>{ p.squad+=5; } },
+  { lbl:'+10',  col:0x22c55e, bdr:0x86efac, lock:0, w:2, fn:p=>{ p.squad+=10; } },
+  { lbl:'+25%', col:0x22c55e, bdr:0x86efac, lock:0, w:2, fn:p=>{ p.squad=Math.floor(p.squad*1.25); } },
+  { lbl:'-5',   col:0xff4444, bdr:0xaa2222, lock:0, w:2, fn:p=>{ p.squad-=5; } },
+  { lbl:'HALVE',col:0xff4444, bdr:0xaa2222, lock:0, w:1, fn:p=>{ p.squad=Math.floor(p.squad*0.5); } },
+];
+
+// Junk / empty crate — a heavily armoured buffer block in the weapon chute.
+// No effect when cleared; serves as a physical obstacle the player must shoot through.
+const JUNK_DEF = { lbl:'EMPTY', col:0x334155, bdr:0x475569, lock:20, isJunk:true, fn:p=>{} };
+
+function pickFrom(defs){
+  const total=defs.reduce((s,d)=>s+d.w,0); let r=Math.random()*total;
+  for(const d of defs){ r-=d.w; if(r<=0) return d; } return defs[0];
+}
+
+function clamp(v,lo,hi){ return Math.max(lo,Math.min(hi,v)); }
+function rnd(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
+function dist(ax,ay,bx,by){ return Math.sqrt((ax-bx)**2+(ay-by)**2); }
+function fibPts(n,s){
+  const pts=[], ga=Math.PI*(3-Math.sqrt(5));
+  for(let i=0;i<n;i++){
+    const r=s*Math.sqrt(i/Math.max(n-1,1));
+    pts.push({x:r*Math.cos(i*ga),y:r*Math.sin(i*ga)});
+  } return pts;
+}
+
+// ── Persistence ───────────────────────────────────────────────────────────────
+function loadGold(){ try{ return parseInt(localStorage.getItem(GOLD_SAVE)||'0',10)||0; }catch(e){ return 0; } }
+function saveGold(amt){ try{ localStorage.setItem(GOLD_SAVE,String(amt)); }catch(e){} }
+function loadUpgrades(){
+  try{ const raw=localStorage.getItem(UPGRADES_SAVE); if(!raw) return {squadLv:0,dmgLv:0,fireLv:0};
+    const o=JSON.parse(raw); return {squadLv:o.squadLv||0,dmgLv:o.dmgLv||0,fireLv:o.fireLv||0};
+  }catch(e){ return {squadLv:0,dmgLv:0,fireLv:0}; }
+}
+function saveUpgrades(obj){ try{ localStorage.setItem(UPGRADES_SAVE,JSON.stringify(obj)); }catch(e){} }
+function calcStartStats(upgs){
+  return { squad:UPG.squad.base+upgs.squadLv*UPG.squad.step, dmgBonus:upgs.dmgLv*UPG.dmg.step, fireMs:Math.max(60,UPG.fire.base+upgs.fireLv*UPG.fire.step) };
+}
+
+function showScreen(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active')); document.getElementById(id).classList.add('active'); document.getElementById('overlay').style.display='flex'; }
+function hideOverlay(){ document.getElementById('overlay').style.display='none'; }
+
+// =============================================================================
+// 3D PROJECTION ENGINE
+// =============================================================================
+// RULE: These functions are ONLY called for VISUAL display objects.
+// Physics bodies (rect.body, hit.body) are NEVER touched by projection math.
+//
+// getDepthScale(y): maps y=0→DEPTH_MIN (tiny/far), y=DEFENSE_LINE→1.0 (full size)
+// project(logicalX, y): returns {x: visualX, scale: depthScale}
+// The visual X pinches toward VP_X as objects get farther away (smaller y).
+
+const DEPTH_MIN = 0.35;
+const DEPTH_MAX = 1.4;
+
+function getDepthScale(y){
+  const t = Phaser.Math.Clamp(y / DEFENSE_LINE, 0, 1.5);
+  return DEPTH_MIN + t * (DEPTH_MAX - DEPTH_MIN);
+}
+
+function project(logicalX, y){
+  const scale  = getDepthScale(y);
+  const visualX = VP_X + (logicalX - VP_X) * scale;
+  return { x: visualX, scale };
+}
+
+// =============================================================================
+// PLAY SCENE
+// =============================================================================
+class PlayScene extends Phaser.Scene {
+  constructor(){ super({key:'Play'}); }
+
+  init(data){
+    data=data||{};
+    this._startSquad    = data.squad    ?? SQUAD0;
+    this._startDmgBonus = data.dmgBonus ?? 0;
+    this._startFireMs   = data.fireMs   ?? null;
+  }
+
+  create(){
+    this.score       = 0;
+    this.sessionGold = 0;
+    this.wave        = 1;
+    this.waveT       = 0;
+    this.over        = false;
+    this.won         = false;
+    this.gateCount   = 0;
+    this.wGateCount  = 0;
+    this.boss        = null;
+    this._pityCritical = false;
+    this.floorScroll   = 0;
+
+    // Generate all procedural textures first (before any sprites are created)
+    this._generateTextures();
+
+    // ── Player ────────────────────────────────────────────────────────────────
+    this.pl = {
+      x:W/2, tx:W/2, y:H-80,
+      squad:this._startSquad, weaponType:'rifle',
+      dmgBonus:this._startDmgBonus, fireBonus:1.0, spread:0,
+      fc:null, _flashMs:0, fireTimer:null,
+      gfx:this.add.graphics().setDepth(12),  // kept for glow/aura effects
+      sprites:[],  // pool of player unit sprites
+      hb:null, resetFire:null, setWeapon:null,
+      _metaFireMs:this._startFireMs,
+    };
+    const zone=this.add.zone(this.pl.x,this.pl.y,45,20);
+    this.physics.world.enable(zone);
+    zone.body.setAllowGravity(false); zone.body.immovable=true;
+    this.pl.hb=zone;
+    this.pl.resetFire=()=>this._resetFire();
+    this.pl.setWeapon=(t)=>this._setWeapon(t);
+
+    // ── Object arrays ─────────────────────────────────────────────────────────
+    this.bullets=[]; this.enemies=[]; this.gates=[]; this.staticWalls=[];
+
+    // ── Scene ─────────────────────────────────────────────────────────────────
+    this.add.rectangle(W/2,H/2,W,H,BG).setDepth(0);
+
+    // Floor graphics (depth 1 — behind walls)
+    this.floorGfx=this.add.graphics().setDepth(1);
+
+    this._buildUI();
+    this._buildDivider();
+
+    // Defense line (dim red line at horde lane, depth 2)
+    const dlGfx=this.add.graphics().setDepth(2);
+    dlGfx.lineStyle(1,0xff2222,0.2);
+    dlGfx.lineBetween(0,DEFENSE_LINE,DIV1_X-DIVIDER_W/2,DEFENSE_LINE);
+
+    // ── Spawners ──────────────────────────────────────────────────────────────
+    this.eSpawn  = this.time.addEvent({delay:ESPAWN0,    callback:this._spawnE,          callbackScope:this,loop:true});
+    this.wGSpawn = this.time.addEvent({delay:1500,        callback:this._spawnWeaponGate, callbackScope:this,loop:true});
+    this.cGSpawn = this.time.addEvent({delay:GSPAWN0+500, callback:this._spawnCompGate,  callbackScope:this,loop:true});
+
+    // Pre-fill weapon chute — 30-slot dense queue
+    for(let i=0;i<30;i++) this._spawnWeaponGate();
+
+    // Pre-spawn one companion gate at mid-screen for immediate early support
+    this._spawnCompGateAt(W/2, H/2);
+
+    this._resetFire();
+    this.input.addPointer(2);
+    this.input.on('pointerdown', p=>{ if(!this.over) this.pl.tx=clamp(p.x,10,W-10); });
+    this.input.on('pointermove', p=>{ if(!this.over&&p.isDown) this.pl.tx=clamp(p.x,10,W-10); });
+    this._spawnE();
+
+    document.getElementById('pauseBtn').style.display='block';
+    this.game.events.on('hidden',()=>{ if(!this.over) this.scene.pause(); },this);
+  }
+
+  // ── Procedural texture generation — Military vs Zombie Horde theme ────────
+  _generateTextures(){
+    const g=this.add.graphics();
+
+    // ── tex_player (40x40): top-down soldier ─────────────────────────────────
+    g.clear();
+    // Body / body armour
+    g.fillStyle(0x3d4a1f,1); g.fillEllipse(20,22,25,20);
+    // Shoulders
+    g.fillStyle(0x4a5a22,0.9); g.fillEllipse(10,20,11,9); g.fillEllipse(30,20,11,9);
+    // Helmet
+    g.fillStyle(0x2d3512,1); g.fillCircle(20,19,11);
+    // Helmet camouflage stripes
+    g.fillStyle(0x556b2f,0.5);
+    g.fillRect(12,12,4,12); g.fillRect(21,11,3,14); g.fillRect(28,14,3,10);
+    // Face visor glint
+    g.fillStyle(0x7c8c3a,0.7); g.fillEllipse(20,19,8,6);
+    // Rifle barrel
+    g.fillStyle(0x111111,1); g.fillRect(18,2,5,18);
+    // Rifle body
+    g.fillStyle(0x2a2a2a,1); g.fillRect(16,7,8,10);
+    // Boot tips
+    g.fillStyle(0x1a1a1a,0.8); g.fillEllipse(14,34,9,6); g.fillEllipse(26,34,9,6);
+    g.generateTexture('tex_player',40,40);
+
+    // ── tex_bug (24x24): basic zombie — shambling infected ───────────────────
+    g.clear();
+    // Torso
+    g.fillStyle(0x5a6650,1); g.fillEllipse(12,14,18,16);
+    // Head
+    g.fillStyle(0x8fa882,1); g.fillCircle(13,9,8);
+    // Infected dark patches
+    g.fillStyle(0x3a4a30,0.6); g.fillCircle(10,8,3); g.fillCircle(15,7,2);
+    // Milky white eyes
+    g.fillStyle(0xe8e8d0,1); g.fillCircle(11,9,2); g.fillCircle(15,9,2);
+    // Pupil-less dead stare
+    g.fillStyle(0x888880,0.7); g.fillCircle(11,9,1); g.fillCircle(15,9,1);
+    // Reaching arms
+    g.fillStyle(0x7a4030,0.9);
+    g.fillRect(0,10,6,5); g.fillRect(18,10,6,5);
+    // Arm wound detail
+    g.fillStyle(0x8b0000,0.5); g.fillRect(1,11,4,3); g.fillRect(19,11,4,3);
+    // Open mouth
+    g.fillStyle(0x1a0a00,0.8); g.fillEllipse(13,15,6,4);
+    g.generateTexture('tex_bug',24,24);
+
+    // ── tex_heavy (45x45): brute mutant — bloated hulk ───────────────────────
+    g.clear();
+    // Massive fleshy body
+    g.fillStyle(0x4a3030,1); g.fillEllipse(22,24,40,33);
+    // Bulging shoulders
+    g.fillStyle(0x666060,0.9); g.fillCircle(7,21,9); g.fillCircle(38,21,9);
+    // Exposed muscle / infected tissue
+    g.fillStyle(0x8b1a1a,0.7); g.fillEllipse(22,24,26,19);
+    // Bone protrusions
+    g.fillStyle(0xd4c5a0,0.8); g.fillCircle(5,17,4); g.fillCircle(40,17,4);
+    // Head
+    g.fillStyle(0x5a4040,1); g.fillCircle(22,11,9);
+    // Brow ridge
+    g.fillStyle(0x2a1a1a,0.9); g.fillRect(15,6,14,5);
+    // Red rage eyes
+    g.fillStyle(0xff2200,1); g.fillCircle(18,11,3); g.fillCircle(27,11,3);
+    g.fillStyle(0xff8866,0.6); g.fillCircle(18,11,1.5); g.fillCircle(27,11,1.5);
+    // Gaping maw
+    g.fillStyle(0x0d0000,1); g.fillEllipse(22,17,12,6);
+    g.fillStyle(0xccccaa,0.7); [[19,14],[21,14],[24,14],[26,14]].forEach(([x,y])=>g.fillRect(x,y,2,4));
+    g.generateTexture('tex_heavy',45,45);
+
+    // ── tex_titan (70x70): goliath — massive grotesque mutant ────────────────
+    g.clear();
+    // Colossal body mass
+    g.fillStyle(0x3a1515,1); g.fillEllipse(35,39,63,53);
+    // Secondary flesh masses
+    g.fillStyle(0x4a2020,0.9); g.fillCircle(12,29,14); g.fillCircle(58,24,12);
+    g.fillStyle(0x5a3030,0.7); g.fillCircle(10,46,10); g.fillCircle(60,42,11);
+    // Bone spines along back
+    g.fillStyle(0xd4c090,0.85); [[23,10],[30,6],[37,5],[45,6],[52,10]].forEach(([x,y])=>{ g.fillRect(x-2,y,5,14); });
+    // Head
+    g.fillStyle(0x4a2222,1); g.fillCircle(35,19,17);
+    // Multiple eyes
+    g.fillStyle(0xff0000,1); [[26,16],[35,12],[43,16],[30,23],[40,23]].forEach(([x,y])=>g.fillCircle(x,y,3));
+    g.fillStyle(0xffaaaa,0.5); [[26,16],[35,12],[43,16]].forEach(([x,y])=>g.fillCircle(x,y,1.5));
+    // Gaping jaw
+    g.fillStyle(0x0a0000,1); g.fillEllipse(35,28,19,10);
+    // Exposed entrails
+    g.fillStyle(0x4a5a00,0.5); g.fillEllipse(35,46,24,17);
+    g.generateTexture('tex_titan',70,70);
+
+    // ── tex_boss (110x110): abomination — giant asymmetrical flesh-pile ─────────
+    g.clear();
+    // Main flesh mass
+    g.fillStyle(0x2a0a0a,1); g.fillEllipse(55,60,100,86);
+    // Asymmetric tumour lobes
+    g.fillStyle(0x3a1010,0.9); g.fillCircle(24,42,26); g.fillCircle(86,34,22); g.fillCircle(19,74,17); g.fillCircle(91,72,19);
+    // Bone cage structure
+    g.lineStyle(4,0xc8b89a,0.6); for(let i=0;i<5;i++){ const y=36+i*11; g.lineBetween(36,y,74,y-2); }
+    g.lineStyle(3,0xc8b89a,0.4); g.lineBetween(55,24,55,78);
+    // Multiple heads / faces
+    g.fillStyle(0x4a1818,1); g.fillCircle(45,26,14); g.fillCircle(69,22,12);
+    // Eyes
+    g.fillStyle(0xff0000,1); [[38,23],[48,22],[55,18],[65,19],[74,22],[41,31],[69,29]].forEach(([x,y])=>g.fillCircle(x,y,4));
+    g.fillStyle(0xff6666,0.5); [[38,23],[55,18],[74,22]].forEach(([x,y])=>g.fillCircle(x,y,2));
+    // Sickly green bile/ooze pools
+    g.fillStyle(0x3a5a10,0.45); g.fillEllipse(36,74,29,14); g.fillEllipse(74,69,22,12);
+    // Pulsing dark heart
+    g.fillStyle(0x6b0000,0.9); g.fillCircle(55,58,12);
+    g.fillStyle(0x880000,0.7); g.fillCircle(55,58,7);
+    g.generateTexture('tex_boss',110,110);
+
+    // ── tex_upgrade (86 × 46): military supply drop crate ────────────
+    const GW=86, GH=46;
+    g.clear();
+    g.fillStyle(0x4b5320,1); g.fillRect(0,0,GW,GH);
+    g.fillStyle(0x5a6330,0.6); g.fillRect(2,2,82,42);
+    g.lineStyle(2,0xeab308,0.95); g.strokeRect(1,1,GW-2,GH-2);
+    g.lineStyle(2,0xfde68a,1);
+    [[2,2],[GW-2,2],[2,GH-2],[GW-2,GH-2]].forEach(([cx,cy])=>{
+      const sx=cx<GW/2?1:-1, sy=cy<GH/2?1:-1;
+      g.lineBetween(cx,cy,cx+7*sx,cy); g.lineBetween(cx,cy,cx,cy+5*sy);
+    });
+    g.fillStyle(0xeab308,0.9);
+    const cx2=GW/2, cy2=GH/2, R=7, r=3;
+    const starPts=[];
+    for(let i=0;i<10;i++){
+      const ang=i*Math.PI/5-Math.PI/2;
+      const rad=i%2===0?R:r;
+      starPts.push({x:cx2+Math.cos(ang)*rad, y:cy2+Math.sin(ang)*rad});
+    }
+    g.fillPoints(starPts,true);
+    g.lineStyle(1,0x3a4218,0.35);
+    g.lineBetween(0,GH/3,GW,GH/3); g.lineBetween(0,GH*2/3,GW,GH*2/3);
+    g.generateTexture('tex_upgrade',GW,GH);
+
+    // ── tex_junk (86 × 46): wooden barricade / scrap ─────────────────
+    g.clear();
+    g.fillStyle(0x5c3d1e,1); g.fillRect(0,0,GW,GH);
+    const plankCols=[0x7a5230,0x6b4828,0x7c5535,0x684520];
+    for(let row=0;row<3;row++){
+      const ph=Math.floor(GH/3);
+      g.fillStyle(plankCols[row%4],0.9);
+      g.fillRect(1,row*ph+1,84,ph-2);
+      g.fillStyle(0x2a1a08,0.6); g.fillRect(0,row*ph,GW,1);
+    }
+    g.fillStyle(0x333333,1);
+    [[4,GH/6],[GW-4,GH/6],[4,GH/2],[GW-4,GH/2],[4,GH*5/6],[GW-4,GH*5/6]].forEach(([x,y])=>{
+      g.fillCircle(x,y,1.5);
+      g.lineStyle(1,0x555555,0.6); g.lineBetween(x-1,y-1,x+1,y+1); g.lineBetween(x+1,y-1,x-1,y+1);
+    });
+    g.lineStyle(2,0x3a2010,0.7); g.strokeRect(0,0,GW,GH);
+    g.generateTexture('tex_junk',GW,GH);
+
+    // ── tex_comp (86 × 46): tactical reinforcement crate ─────────────
+    g.clear();
+    g.fillStyle(0x2d4a6b,1); g.fillRect(0,0,GW,GH);
+    g.fillStyle(0x3a5c80,0.5); g.fillRect(2,2,82,42);
+    g.lineStyle(2,0xd4e8ff,0.8); g.strokeRect(1,1,GW-2,GH-2);
+    g.fillStyle(0xffffff,0.9);
+    g.fillRect(GW/2-2,GH/2-7,4,14);
+    g.fillRect(GW/2-7,GH/2-2,14,4);
+    g.lineStyle(1,0x7eb8d4,0.7);
+    [[2,2],[GW-2,2],[2,GH-2],[GW-2,GH-2]].forEach(([cx,cy])=>{
+      const sx=cx<GW/2?1:-1, sy=cy<GH/2?1:-1;
+      g.lineBetween(cx,cy,cx+5*sx,cy); g.lineBetween(cx,cy,cx,cy+4*sy);
+    });
+    g.generateTexture('tex_comp',GW,GH);
+
+    g.destroy();
+  }
+  // Physics walls: invisible, perfectly vertical rectangles — never touched by 3D math.
+  // Visual walls: perspective polygons drawn with fillPoints, tapering to VP_X/VP_Y.
+  _buildDivider(){
+    const wallH=H-DIVIDER_OPEN, wallCY=wallH/2;
+
+    // Build invisible physics wall
+    const addPhysWall=(cx)=>{
+      const wr=this.add.rectangle(cx,wallCY,DIVIDER_W,wallH,0x000000,0).setDepth(3);
+      this.physics.add.existing(wr);
+      wr.body.setAllowGravity(false); wr.body.setVelocity(0,0); wr.body.immovable=true;
+      this.staticWalls.push(wr);
+    };
+    addPhysWall(DIV1_X);
+    addPhysWall(DIV2_X);
+
+    // Draw perspective polygon for one wall.
+    // At the top (VP_Y), the wall converges to a point on VP_X.
+    // At y=wallH, the wall spans its full physical DIVIDER_W.
+    const drawWall=(cx)=>{
+      // How far the wall's left/right edges are from cx at the bottom
+      const hw = DIVIDER_W / 2;
+      // At the vanishing point, the wall is a single pixel wide — use VP_X
+      // as the apex of the perspective trapezoid
+      const topX = VP_X;  // both sides of the wall converge here
+
+      // t = how far down the screen we are (0 = VP_Y, 1 = wallH)
+      const lerp=(a,b,t)=>a+(b-a)*t;
+      const tPoly=[];
+      const STEPS=20;
+      // Build left edge from VP_Y down to wallH
+      for(let s=0;s<=STEPS;s++){
+        const t=s/STEPS;
+        const y=lerp(VP_Y,wallH,t);
+        tPoly.push({x:lerp(topX,cx-hw,t), y});
+      }
+      // Build right edge from wallH back up to VP_Y
+      for(let s=STEPS;s>=0;s--){
+        const t=s/STEPS;
+        const y=lerp(VP_Y,wallH,t);
+        tPoly.push({x:lerp(topX,cx+hw,t), y});
+      }
+
+      const gfx=this.add.graphics().setDepth(4);
+      gfx.fillStyle(0x475569,0.92);   // concrete grey (was WALL_FILL dark blue)
+      gfx.fillPoints(tPoly,true);
+
+      // Stripe texture (concrete segments)
+      gfx.fillStyle(0x334155,0.3);
+      for(let yy=0;yy<wallH;yy+=28){
+        const t2=yy/wallH;
+        const lx=lerp(topX,cx-hw,t2), rx=lerp(topX,cx+hw,t2);
+        gfx.fillRect(lx,yy,Math.max(1,rx-lx),Math.max(1,3*t2));
+      }
+
+      // Concrete barrier edges (white road marking lines)
+      gfx.lineStyle(2,0xd4d8dc,0.8);
+      gfx.lineBetween(topX,VP_Y, cx-hw,wallH);
+      gfx.lineBetween(topX,VP_Y, cx+hw,wallH);
+
+      // Dashed open-strafe-zone hint
+      gfx.lineStyle(1,0x94a3b8,0.2);
+      for(let yy=wallH;yy<H;yy+=16) gfx.lineBetween(cx,yy,cx,yy+8);
+    };
+    drawWall(DIV1_X);
+    drawWall(DIV2_X);
+
+    // Extra bright neon framing the weapon chute inner edge
+    const chuteGfx=this.add.graphics().setDepth(5);
+    chuteGfx.lineStyle(2,0xffffff,0.45);
+    chuteGfx.lineBetween(VP_X,VP_Y, DIV2_X+DIVIDER_W/2, H-DIVIDER_OPEN);
+    chuteGfx.lineStyle(1,0xffffff,0.18);
+    chuteGfx.lineBetween(VP_X,VP_Y, W, H-DIVIDER_OPEN);
+
+    // Lane labels
+    const ls=(c)=>({fontSize:'10px',fontFamily:'Courier New',color:c});
+    this.add.text(DIV1_X/2,            22,'HORDE',       ls('#ff6666')).setOrigin(0.5).setDepth(13).setAlpha(0.6);
+    this.add.text((DIV1_X+DIV2_X)/2,   22,'COMPANIONS',  ls('#86efac')).setOrigin(0.5).setDepth(13).setAlpha(0.6);
+    this.add.text(DIV2_X+(W-DIV2_X)/2, 22,'WEAPONS',     ls('#fde68a')).setOrigin(0.5).setDepth(13).setAlpha(0.6);
+  }
+
+  // ── Scrolling asphalt road (horde lane) ──────────────────────────────────
+  // Draws a top-down perspective road receding to VP with scrolling dashed
+  // lane markers, simulating the horde running down a road toward the player.
+  _drawFloor(){
+    const g=this.floorGfx; g.clear();
+    const laneR=DIV1_X-DIVIDER_W/2;
+
+    // ── Asphalt base fill ────────────────────────────────────────────────────
+    // Trapezoid from VP converging point down to full lane width at screen bottom
+    g.fillStyle(0x1f2937,1);
+    g.fillPoints([
+      {x:VP_X,y:VP_Y},
+      {x:VP_X,y:VP_Y},
+      {x:laneR,y:H},
+      {x:0,y:H},
+    ],true);
+
+    // ── Road edge (kerb) lines ───────────────────────────────────────────────
+    g.lineStyle(2,0xffffff,0.35);
+    g.lineBetween(VP_X,VP_Y, 0,H);          // left kerb
+    g.lineBetween(VP_X,VP_Y, laneR,H);      // right kerb (at wall)
+
+    // ── Scrolling dashed centre-line markers ─────────────────────────────────
+    // Markers recede toward VP with exponential spacing. floorScroll offsets
+    // them each frame to animate forward movement.
+    const NUM_LANES=2;
+    const laneXsBottom=[laneR*0.33, laneR*0.66]; // two dashed lines in lane
+    const scroll=this.floorScroll/100;
+
+    laneXsBottom.forEach(bx=>{
+      const dashCount=10;
+      for(let i=0;i<dashCount;i++){
+        const t0=Math.pow((i+scroll)/dashCount, 2.0);
+        const t1=Math.pow((i+scroll+0.45)/dashCount, 2.0); // dash length
+        if(t0<0||t1>1.05) continue;
+        const clampT=(t)=>Phaser.Math.Clamp(t,0,1);
+        const y0=VP_Y+clampT(t0)*(H-VP_Y);
+        const y1=VP_Y+clampT(t1)*(H-VP_Y);
+        if(y1<0||y0>H) continue;
+        // X converges from bx at bottom toward VP_X at top
+        const x0=VP_X+(bx-VP_X)*clampT(t0);
+        const x1=VP_X+(bx-VP_X)*clampT(t1);
+        const alpha=Phaser.Math.Clamp(clampT(t0)*2,0,0.6);
+        const lineW=Math.max(1,(bx/laneR)*2*clampT(t0));
+        g.lineStyle(lineW,0xeab308,alpha);  // yellow road marking
+        g.lineBetween(x0,y0,x1,y1);
+      }
+    });
+
+    // ── Tarmac surface texture (faint horizontal bands) ──────────────────────
+    const scroll2=this.floorScroll/100;
+    for(let i=0;i<8;i++){
+      const t=Math.pow((i+scroll2)/8,2.5);
+      const y=VP_Y+t*(H-VP_Y);
+      if(y<0||y>H) continue;
+      const lx=VP_X+(0-VP_X)*t, rx=VP_X+(laneR-VP_X)*t;
+      g.lineStyle(1,0x374151,Phaser.Math.Clamp(t*0.5,0,0.3));
+      g.lineBetween(lx,y,rx,y);
+    }
+  }
+
+  // ── Weapons ───────────────────────────────────────────────────────────────
+  _currentWeapon(){ return WEAPONS[this.pl.weaponType]||WEAPONS.rifle; }
+  _setWeapon(type){
+    if(!WEAPONS[type]) return;
+    this.pl.weaponType=type; this._resetFire();
+    const w=WEAPONS[type];
+    const b=this.add.text(W/2,H/2-40,w.label+' EQUIPPED',{
+      fontSize:'26px',fontFamily:'Courier New',color:WEP_COLS[type]||'#fff',
+      fontStyle:'bold',stroke:'#000',strokeThickness:5,
+    }).setOrigin(0.5).setDepth(55).setAlpha(0);
+    this.tweens.add({targets:b,alpha:1,y:H/2-60,duration:200,yoyo:true,hold:600,onComplete:()=>b.destroy()});
+  }
+
+  // ── Fire ──────────────────────────────────────────────────────────────────
+  _resetFire(){
+    if(this.pl.fireTimer) this.pl.fireTimer.remove();
+    const wep=this._currentWeapon();
+    const baseMs=this.pl._metaFireMs!==null?this.pl._metaFireMs:wep.fireMs;
+    const delayMs=Math.max(40,Math.round(baseMs*this.pl.fireBonus));
+    this.pl.fireTimer=this.time.addEvent({delay:delayMs,callback:this._shoot,callbackScope:this,loop:true});
+  }
+
+  _shoot(){
+    if(this.over) return;
+    const p=this.pl, wep=this._currentWeapon();
+    const baseShots=1+Math.floor(p.squad/15);
+    const totalShots=Math.min(25,baseShots+p.spread);   // was 15
+    const bWidth=Math.min(90,p.squad*2);                // was min(140, squad*3)
+    if(totalShots===1){ this._makeBullet(p.x,p.y-12,wep); }
+    else { for(let i=0;i<totalShots;i++){ const t=i/(totalShots-1); this._makeBullet((p.x-bWidth/2)+t*bWidth,p.y-12,wep); } }
+  }
+
+  _makeBullet(logX,y,wep){
+    // Physics body: invisible, stays at logX forever
+    const rect=this.add.rectangle(logX,y,wep.bw,wep.bh,wep.col,0).setDepth(8);
+    this.physics.add.existing(rect);
+    rect.body.setAllowGravity(false);
+    rect.body.setVelocity(0,-wep.spd);
+    // Visual: separate projected display rect
+    const vis=this.add.rectangle(logX,y,wep.bw,wep.bh,wep.col).setDepth(8).setAlpha(0.92);
+    this.bullets.push({rect,vis,aoe:wep.aoe,dmg:wep.dmg+this.pl.dmgBonus});
+  }
+
+  // ── UI ────────────────────────────────────────────────────────────────────
+  _buildUI(){
+    const cs=(sz,c)=>({fontSize:sz+'px',fontFamily:'Courier New',color:c||'#fff'});
+    this.tSc  =this.add.text(12,10,'SCORE 0',cs(13)).setDepth(20);
+    this.tWv  =this.add.text(W-12,10,'WAVE 1/'+MAX_WAVE,cs(13,'#4af7ff')).setOrigin(1,0).setDepth(20);
+    this.tSq  =this.add.text(W/2,10,'\u2B1B x'+this._startSquad,cs(13,'#4af7ff')).setOrigin(0.5,0).setDepth(20);
+    this.tGold=this.add.text(12,28,'\uD83D\uDCB0 0',cs(12,'#eab308')).setDepth(20);
+    this.tWep =this.add.text(W-12,28,'RIFLE',cs(12,'#ffffff')).setOrigin(1,0).setDepth(20);
+    this.tSt  =this.add.text(12,H-24,'',cs(11,'#888899')).setDepth(20);
+  }
+
+  _updateUI(){
+    const p=this.pl,wep=this._currentWeapon();
+    this.tSc.setText('SCORE '+this.score);
+    this.tWv.setText('WAVE '+this.wave+'/'+MAX_WAVE);
+    this.tSq.setText('\u2B1B x'+p.squad);
+    this.tGold.setText('\uD83D\uDCB0 '+this.sessionGold);
+    this.tWep.setText(wep.label).setColor(WEP_COLS[p.weaponType]||'#fff');
+    const baseShots=1+Math.floor(p.squad/15);
+    const totalShots=Math.min(25,baseShots+p.spread);  // matches _shoot()
+    const effDmg=(wep.dmg+p.dmgBonus).toFixed(1);
+    const baseMs=p._metaFireMs!==null?p._metaFireMs:wep.fireMs;
+    const effRate=Math.max(40,Math.round(baseMs*p.fireBonus));
+    this.tSt.setText('DMG '+effDmg+'  RATE '+effRate+'ms  SHOTS '+totalShots+'  AOE '+(wep.aoe||'-'));
+  }
+
+  // ── Enemy spawning ────────────────────────────────────────────────────────
+  _spawnE(){
+    if(this.over) return;
+    const waveBonus=(this.wave-1)*0.005;
+    const titanChance=Math.min(0.04,TITAN_CH+waveBonus);
+    const isTitan=Math.random()<titanChance;
+    const isHeavy=!isTitan&&Math.random()<HEAVY_CH+(this.wave-1)*0.015;
+    const sz = isTitan ? TITAN_SIZE : isHeavy ? 45 : 24;
+    const spd =isTitan?ESPD0*0.5:ESPD0+(this.wave-1)*10;
+    const col =isTitan?TITAN_COL:isHeavy?0x8b0000:0xff3a3a;
+    const baseHp=isTitan?TITAN_HP:isHeavy?HEAVY_HP:BASIC_HP;
+    const hp=Math.floor(baseHp*Math.pow(1.35,this.wave-1));
+    const atkDmg =isTitan?TITAN_ATK_DMG:isHeavy?HEAVY_ATK_DMG:BASIC_ATK_DMG;
+    const atkRate=isTitan?TITAN_ATK_RATE:isHeavy?HEAVY_ATK_RATE:BASIC_ATK_RATE;
+    const xMin=sz/2+4, xMax=DIV1_X-DIVIDER_W/2-sz/2-4;
+    const logX=rnd(Math.floor(xMin),Math.floor(Math.max(xMin+1,xMax)));
+
+    // Physics rect: invisible, stays at logX
+    const rect=this.add.rectangle(logX,-sz/2,sz,sz,col,0).setDepth(7);
+    this.physics.add.existing(rect);
+    rect.body.setAllowGravity(false); rect.body.setVelocity(0,spd);
+
+    // Visual sprite: projected in _projectEnemyVisuals
+    const texKey=isTitan?'tex_titan':isHeavy?'tex_heavy':'tex_bug';
+    const vis=this.add.sprite(logX,-sz/2,texKey).setDepth(7);
+
+    // Drop shadow (projected ellipse tracking the ground beneath the sprite)
+    const shadow=this.add.ellipse(logX,DEFENSE_LINE,sz*1.2,sz*0.3,0x000000,0.45).setDepth(6);
+
+    const obj={rect,vis,shadow,hv:isHeavy,titan:isTitan,hp,maxHp:hp,bar:null,
+               atkDmg,atkRate,isAttacking:false,lastAttack:0,isBoss:false};
+    if(isHeavy||isTitan){ obj.bar=this.add.graphics().setDepth(8); this._drawBar(obj); }
+    this.enemies.push(obj);
+  }
+
+  // ── Boss ──────────────────────────────────────────────────────────────────
+  _spawnBoss(){
+    const logX=DIV1_X/2;
+    const rect=this.add.rectangle(logX,-BOSS_SIZE/2,BOSS_SIZE,BOSS_SIZE,BOSS_COL,0).setDepth(7);
+    this.physics.add.existing(rect);
+    rect.body.setAllowGravity(false); rect.body.setVelocity(0,45);
+    const vis=this.add.sprite(logX,-BOSS_SIZE/2,'tex_boss').setDepth(7);
+    const shadow=this.add.ellipse(logX,DEFENSE_LINE,BOSS_SIZE*1.3,BOSS_SIZE*0.35,0x000000,0.55).setDepth(6);
+    const bossHp=Math.floor(BOSS_HP*Math.pow(1.2,this.wave-1)*(1+this._startDmgBonus*0.5));
+    const obj={rect,vis,shadow,hv:false,titan:false,isBoss:true,hp:bossHp,maxHp:bossHp,bar:null,
+               atkDmg:BOSS_ATK_DMG,atkRate:BOSS_ATK_RATE,isAttacking:false,lastAttack:0};
+    obj.bar=this.add.graphics().setDepth(8); this._drawBar(obj);
+    this.boss=obj; this.enemies.push(obj);
+    const b=this.add.text(W/2,H/2,'⚠ BOSS ⚠',{
+      fontSize:'36px',fontFamily:'Courier New',color:'#ff00ff',fontStyle:'bold',stroke:'#000',strokeThickness:6,
+    }).setOrigin(0.5).setDepth(60).setAlpha(0);
+    this.tweens.add({targets:b,alpha:1,scaleX:1.2,scaleY:1.2,duration:300,yoyo:true,hold:800,onComplete:()=>b.destroy()});
+  }
+
+  _drawBar(obj){
+    if(!obj.bar||!obj.rect.active) return;
+    // Draw bar using VISUAL position (projected x) so it follows the projected enemy
+    const vx=obj.vis?obj.vis.x:obj.rect.x;
+    const vy=obj.vis?obj.vis.y:obj.rect.y;
+    const vs=obj.vis?obj.vis.scaleX:1;
+    const BW=(obj.isBoss?obj.rect.width+10:obj.rect.width+6)*vs;
+    const BH=(obj.isBoss?8:5)*vs;
+    const pct=obj.hp/obj.maxHp;
+    const bx=vx-BW/2, by=vy-obj.rect.height*vs/2-(obj.isBoss?13:9)*vs;
+    obj.bar.clear();
+    obj.bar.fillStyle(0x330000,0.9); obj.bar.fillRect(bx,by,BW,BH);
+    const barCol=obj.isBoss?0xff00ff:(pct>0.5?0x22c55e:pct>0.25?0xeab308:0xff3333);
+    obj.bar.fillStyle(barCol,1); obj.bar.fillRect(bx,by,Math.ceil(BW*pct),BH);
+    obj.bar.lineStyle(1,0xffffff,0.3); obj.bar.strokeRect(bx,by,BW,BH);
+  }
+
+  // ── Gate spawners ─────────────────────────────────────────────────────────
+  _spawnWeaponGate(){
+    if(this.over) return;
+    // Dense 30-box queue
+    if(this.gates.filter(g=>g.type==='weapon').length>=30) return;
+
+    // Strict tier +1 filter: only weapons exactly one tier above current.
+    // Stat buffs (no weaponKey) are always eligible.
+    const currentTier=(WEAPONS[this.pl.weaponType]||WEAPONS.rifle).tier;
+    const eligible=GDEFS_WEAPON.filter(d=>
+      !d.weaponKey||(WEAPONS[d.weaponKey]||{tier:0}).tier===currentTier+1
+    );
+    // At max tier, fall back to stat buffs only
+    const upgradePool=eligible.length>0?eligible:GDEFS_WEAPON.filter(d=>!d.weaponKey);
+
+    let def, finalLock;
+    const isJunk=Math.random()<0.8;  // 80% junk / 20% upgrade
+    if(isJunk){
+      def=JUNK_DEF;
+      // Exponential junk armor — base 30, ×1.5 per wave
+      finalLock=Math.floor(30*Math.pow(1.5,Math.max(0,this.wave-1)));
+      if(this.wave===1) finalLock=Math.max(1,Math.ceil(finalLock/2));
+    } else {
+      def=pickFrom(upgradePool);
+      // Upgrade lock: exponential base lock × 1.4^wave + per-gate flat bonus
+      finalLock=Math.floor(def.lock*Math.pow(1.4,Math.max(0,this.wave-1)))+(this.wGateCount*8);
+      if(this.wave===1) finalLock=Math.max(1,Math.ceil(finalLock/2));
+      if(def.lock>0) this.wGateCount++;
+    }
+
+    this._makeGate(DIV2_X+(W-DIV2_X)/2,def,finalLock,'weapon');
+  }
+
+  _spawnCompGate(){
+    if(this.over) return;
+    const def=pickFrom(GDEFS_COMP);
+    const xMin=DIV1_X+DIVIDER_W/2+GATE_W/2+4;
+    const xMax=DIV2_X-DIVIDER_W/2-GATE_W/2-4;
+    const x=rnd(Math.floor(xMin),Math.floor(Math.max(xMin+1,xMax)));
+    this._makeGate(x,def,0,'comp');
+  }
+
+  // Pre-spawn a comp gate at a specific Y (used for the starting airdrop)
+  _spawnCompGateAt(x,y){
+    const def=pickFrom(GDEFS_COMP.filter(d=>d.fn.toString().includes('squad+'))); // prefer boosts
+    this._makeGateAt(x,y,def,0,'comp');
+  }
+
+  _makeGate(logX,def,finalLock,type){
+    const spawnY=type==='weapon'?-50:-(GATE_H/2);
+    this._makeGateAt(logX,spawnY,def,finalLock,type);
+  }
+
+  _makeGateAt(logX,spawnY,def,finalLock,type){
+    // Gate visual sprite (tex_junk or tex_upgrade based on def)
+    const isJunkDef=def.isJunk===true;
+    const texKey=(type==='weapon')?(isJunkDef?'tex_junk':'tex_upgrade'):'tex_comp';
+    const gfx=this.add.sprite(logX,spawnY,texKey).setDepth(6).setOrigin(0.5,0.5);
+
+    // Label for lock HP / gate name — sits above the sprite
+    const lbl=this.add.text(logX,spawnY,'',{
+      fontSize:GATE_LABEL_SIZE+'px',fontFamily:'Courier New',
+      color:'#ffffff',fontStyle:'bold',stroke:'#000',strokeThickness:2,
+    }).setOrigin(0.5,0.5).setDepth(9);
+
+    // Drop shadow ellipse
+    const shadow=this.add.ellipse(logX,spawnY+GATE_H*0.3,GATE_W*0.9,GATE_H*0.25,0x000000,0.4).setDepth(5);
+
+    // Physics hit rect: invisible, stays at logX
+    const hit=this.add.rectangle(logX,spawnY,GATE_W,GATE_H,0x000000,0).setDepth(6);
+    this.physics.add.existing(hit);
+    hit.body.setAllowGravity(false);
+    if(type==='weapon') hit.body.setVelocity(0,0);
+    else                hit.body.setVelocity(0,120);
+    const obj={gfx,lbl,hit,shadow,def,lockHp:finalLock,open:(finalLock===0),used:false,type};
+    this._updateGateLbl(obj);  // set initial label text/colour
+    this.gates.push(obj);
+  }
+
+  // _updateGateLbl: updates text/colour only — sprite texture is static.
+  // Called on initial create and whenever lockHp changes.
+  _updateGateLbl(obj){
+    const lk=obj.lockHp>0;
+    const isJunk=obj.def.isJunk===true;
+    if(lk){
+      obj.lbl.setText('\uD83D\uDD12'+Math.ceil(obj.lockHp));
+      obj.lbl.setColor(isJunk?'#64748b':'#fde68a');
+    } else {
+      obj.lbl.setText(obj.def.lbl||'');
+      obj.lbl.setColor(isJunk?'#64748b':'#ffffff');
+    }
+    obj.lbl.setFontSize(GATE_LABEL_SIZE);
+    // Tint sprite grey when locked, full colour when unlocked
+    if(obj.gfx.setTint) obj.gfx.setTint(lk?(isJunk?0x888888:0xaaaacc):0xffffff);
+  }
+
+  // ── Main update loop ───────────────────────────────────────────────────────
+  update(time,delta){
+    if(this.over) return;
+    this.waveT+=delta;
+    if(this.waveT>=WAVE_MS){ this.waveT=0; this._newWave(); }
+
+    // Advance floor scroll
+    this.floorScroll+=delta*0.18;
+    if(this.floorScroll>100) this.floorScroll-=100;
+    this._drawFloor();
+
+    this._movePl(delta);
+    this._updateUI();
+    this._updateWeaponConveyor();
+    this._updateMeleeSwarm(time);
+    this._updatePityTimer();
+    this._checkCollisions();
+    this._cull();
+
+    // Apply 3D projection to visuals AFTER physics/collision is done
+    this._projectEnemyVisuals();
+    this._projectBulletVisuals();
+    this._updateGateVisuals();
+    this._updateEnemyBars();
+  }
+
+  // ── Pity timer ────────────────────────────────────────────────────────────
+  _updatePityTimer(){
+    const isCritical=this.pl.squad<=5;
+    if(isCritical===this._pityCritical) return;
+    this._pityCritical=isCritical;
+    if(this.cGSpawn) this.cGSpawn.remove();
+    const delay=isCritical?1200:2500;
+    this.cGSpawn=this.time.addEvent({delay,callback:this._spawnCompGate,callbackScope:this,loop:true});
+  }
+
+  // ── Weapon conveyor ───────────────────────────────────────────────────────
+  // 30-box dense stack: base Y = H-160, step 20px per slot.
+  // At 20px physical spacing the perspective scale shrinks each successive box
+  // so the stack reads as a stack of dominoes receding into the vanishing point.
+  _updateWeaponConveyor(){
+    const wGates=this.gates.filter(g=>g.type==='weapon');
+    wGates.forEach((g,i)=>{
+      if(!g.hit.active) return;
+      const targetY=H-160-(i*20);
+      g.hit.y+=(targetY-g.hit.y)*0.1;
+      g.hit.body.reset(g.hit.x,g.hit.y);
+    });
+  }
+
+  // ── Melee swarm ───────────────────────────────────────────────────────────
+  _updateMeleeSwarm(time){
+    for(const e of this.enemies){
+      if(!e.rect.active) continue;
+      if(!e.isAttacking&&e.rect.y>=DEFENSE_LINE){
+        e.rect.body.setVelocity(0,0);
+        e.isAttacking=true;
+        e.rect.y=DEFENSE_LINE; e.rect.body.reset(e.rect.x,DEFENSE_LINE);
+      }
+      if(e.isAttacking&&time>e.lastAttack+e.atkRate){
+        e.lastAttack=time;
+        this.pl.squad=Math.max(0,this.pl.squad-e.atkDmg);
+        this._flashPl();
+        // Flash sprite to show attack
+        if(e.vis){ e.vis.setTint(0xffffff); this.time.delayedCall(80,()=>{ if(e.vis?.active) e.vis.clearTint(); }); }
+        if(this.pl.squad<=0){ this._gameOver(); return; }
+      }
+    }
+  }
+
+  // ── Project visuals onto enemies (called after collision) ─────────────────
+  _projectEnemyVisuals(){
+    for(const e of this.enemies){
+      if(!e.rect.active||!e.vis?.active) continue;
+      const p=project(e.rect.x,e.rect.y);
+      e.vis.setPosition(p.x,e.rect.y).setScale(p.scale);
+      // Shadow tracks projected X, sits just below the enemy at defense-line level
+      if(e.shadow?.active){
+        const sp=project(e.rect.x,DEFENSE_LINE);
+        e.shadow.setPosition(sp.x, Math.min(DEFENSE_LINE+4, e.rect.y+e.rect.height*p.scale*0.5+4));
+        e.shadow.setScale(p.scale,p.scale*0.4);
+        e.shadow.setAlpha(p.scale*0.5);
+      }
+    }
+  }
+
+  // ── Project visuals onto bullets ──────────────────────────────────────────
+  _projectBulletVisuals(){
+    for(const b of this.bullets){
+      if(!b.rect.active||!b.vis?.active) continue;
+      const p=project(b.rect.x,b.rect.y);
+      b.vis.setPosition(p.x,b.rect.y).setScale(p.scale);
+    }
+  }
+
+  // ── Player movement & 3D companion sprites ───────────────────────────────
+  _movePl(delta){
+    const p=this.pl;
+    p.tx=clamp(p.tx,20,W-20);
+    p.x+=(p.tx-p.x)*0.18;
+    p.x=clamp(p.x,20,W-20);
+    p.hb.x=p.x; p.hb.body.reset(p.x,p.y);
+    if(p._flashMs>0){ p._flashMs-=delta; if(p._flashMs<=0) p.fc=null; }
+
+    const n=p.squad, now=this.time.now;
+    const sp=Math.min(28+n*0.5,68);
+    const pts=fibPts(n,sp);
+
+    // Grow sprite pool if squad increased
+    while(p.sprites.length<n){
+      const s=this.add.sprite(p.x,p.y,'tex_player').setDepth(12).setOrigin(0.5,0.5);
+      p.sprites.push(s);
+    }
+    // Shrink pool if squad decreased
+    while(p.sprites.length>n){
+      p.sprites.pop().destroy();
+    }
+
+    // Position each sprite using fibonacci layout + projection
+    const tintCol=p.fc??null;
+    pts.forEach((pt,i)=>{
+      const spr=p.sprites[i]; if(!spr?.active) return;
+      const lx=p.x+pt.x;
+      const ly=p.y+pt.y+Math.sin(now*0.003+i*0.7)*1.5;
+      const pr=project(lx,ly);
+      spr.setPosition(pr.x,ly).setScale(pr.scale*0.9);
+      if(tintCol) spr.setTint(tintCol); else spr.clearTint();
+    });
+
+    // Use gfx only for a subtle squad aura glow (no individual squares)
+    p.gfx.clear();
+    if(n>1){
+      const pr=project(p.x,p.y);
+      const auraR=sp*pr.scale*0.7;
+      p.gfx.fillStyle(tintCol??0x4af7ff,0.06);
+      p.gfx.fillCircle(pr.x,p.y,auraR);
+    }
+  }
+
+  _flashPl(){ this.pl.fc=0xff2020; this.pl._flashMs=110; }
+
+  // ── Gate visual sync (project sprite/lbl/shadow — hit stays at logX) ───────
+  _updateGateVisuals(){
+    for(const g of this.gates){
+      if(!g.hit.active) continue;
+      const pr=project(g.hit.x,g.hit.y);
+      // Sprite and label track projected visual X
+      g.gfx.setPosition(pr.x,g.hit.y).setScale(pr.scale);
+      g.lbl.setPosition(pr.x,g.hit.y).setScale(pr.scale*0.85);
+      // Shadow sits just below the gate
+      if(g.shadow?.active){
+        g.shadow.setPosition(pr.x, g.hit.y+GATE_H*pr.scale*0.6);
+        g.shadow.setScale(pr.scale, pr.scale*0.3);
+        g.shadow.setAlpha(pr.scale*0.45);
+      }
+    }
+  }
+
+  _updateEnemyBars(){
+    for(const e of this.enemies)
+      if(e.rect.active&&(e.hv||e.titan||e.isBoss)&&e.bar) this._drawBar(e);
+  }
+
+  // ── Collisions (all use physics body positions — never projected) ──────────
+  _checkCollisions(){
+    const plRect=this._getRect(this.pl.hb);
+
+    // bullets vs enemies
+    for(let bi=this.bullets.length-1;bi>=0;bi--){
+      const bObj=this.bullets[bi]; if(!bObj.rect.active) continue;
+      const br=this._getRect(bObj.rect);
+      for(let ei=this.enemies.length-1;ei>=0;ei--){
+        const e=this.enemies[ei]; if(!e.rect.active) continue;
+        if(this._overlaps(br,this._getRect(e.rect))){
+          const ix=bObj.rect.x,iy=bObj.rect.y,aoe=bObj.aoe,dmg=bObj.dmg;
+          this._killBullet(bi);
+          if(aoe>0){ this._explosion(ix,iy,aoe,dmg); return; }
+          else      { this._hitEnemy(ei,dmg); break; }
+        }
+      }
+    }
+
+    // bullets vs locked weapon gates
+    for(let bi=this.bullets.length-1;bi>=0;bi--){
+      const bObj=this.bullets[bi]; if(!bObj.rect.active) continue;
+      const br=this._getRect(bObj.rect);
+      for(let gi=this.gates.length-1;gi>=0;gi--){
+        const g=this.gates[gi];
+        if(!g.hit.active||g.lockHp<=0) continue;
+        if(this._overlaps(br,this._getRect(g.hit))){
+          this._killBullet(bi);
+          g.lockHp=Math.max(0,g.lockHp-bObj.dmg);
+          if(g.lockHp<=0){
+            if(g.type==='weapon'){
+              g.def.fn(this.pl);
+              const isJunk=g.def.isJunk===true;
+              if(!isJunk) this.cameras.main.flash(80,40,70,20,false);
+              this._popText(g.hit.x,g.hit.y,isJunk?'[CLEARED]':g.def.lbl,isJunk?'#475569':'#eab308');
+              this._removeGate(gi);
+            } else { g.open=true; g.lockHp=0; this._updateGateLbl(g); }
+          } else {
+            // Still has HP — update label and flash the sprite
+            this._updateGateLbl(g);
+            if(!g._hitFlashing){
+              g._hitFlashing=true;
+              if(g.gfx?.setTint) g.gfx.setTint(0xffffff); else if(g.gfx?.setAlpha) g.gfx.setAlpha(0.5);
+              this.time.delayedCall(60,()=>{
+                if(g.gfx?.active){ if(g.gfx.clearTint) g.gfx.clearTint(); else g.gfx.setAlpha(1); }
+                g._hitFlashing=false;
+              });
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    // bullets vs static walls
+    for(let bi=this.bullets.length-1;bi>=0;bi--){
+      const bObj=this.bullets[bi]; if(!bObj.rect.active) continue;
+      const br=this._getRect(bObj.rect);
+      for(const sw of this.staticWalls){
+        if(this._overlaps(br,this._getRect(sw))){ this._killBullet(bi); break; }
+      }
+    }
+
+    // Wall safety push — keeps enemies in left lane
+    for(const e of this.enemies){
+      if(!e.rect.active||e.isAttacking) continue;
+      const eR=this._getRect(e.rect);
+      for(const sw of this.staticWalls){
+        const sR=this._getRect(sw);
+        if(eR.y1<sR.y2&&eR.y2>sR.y1&&this._overlaps(eR,sR)){
+          e.rect.x=sR.x1-e.rect.width/2-1;
+          if(e.rect.body) e.rect.body.x=e.rect.x-e.rect.width/2;
+        }
+      }
+    }
+
+    // player vs comp gates
+    for(let gi=this.gates.length-1;gi>=0;gi--){
+      const g=this.gates[gi];
+      if(!g.hit.active||!g.open||g.used) continue;
+      if(this._overlaps(plRect,this._getRect(g.hit))){
+        g.used=true;
+        const prev=this.pl.squad;
+        g.def.fn(this.pl);
+        this.pl.squad=Math.min(100,Math.max(1,this.pl.squad));
+        this.cameras.main.flash(80,40,70,20,false);
+        const d=this.pl.squad-prev;
+        if(d!==0){
+          const lbl=this.add.text(g.hit.x,g.hit.y-12,(d>0?'+':'')+d,{
+            fontSize:'20px',fontFamily:'Courier New',color:d>0?'#86efac':'#ff8888',fontStyle:'bold',
+          }).setOrigin(0.5).setDepth(20);
+          this.tweens.add({targets:lbl,y:lbl.y-45,alpha:0,duration:850,onComplete:()=>lbl.destroy()});
+        }
+        if(this.pl.squad<=0){ this._gameOver(); return; }
+      }
+    }
+  }
+
+  // ── AoE ───────────────────────────────────────────────────────────────────
+  _explosion(x,y,radius,dmg){
+    const ring=this.add.graphics().setDepth(16);
+    ring.lineStyle(3,0xff8800,1); ring.strokeCircle(0,0,1); ring.x=x; ring.y=y;
+    this.tweens.add({targets:ring,scaleX:radius*2,scaleY:radius*2,alpha:0,duration:320,ease:'Cubic.easeOut',onComplete:()=>ring.destroy()});
+    const flash=this.add.graphics().setDepth(15);
+    flash.fillStyle(0xff8800,0.55); flash.fillCircle(0,0,radius*0.5); flash.x=x; flash.y=y;
+    this.tweens.add({targets:flash,scaleX:2,scaleY:2,alpha:0,duration:200,onComplete:()=>flash.destroy()});
+    for(let ei=this.enemies.length-1;ei>=0;ei--){
+      const e=this.enemies[ei]; if(!e.rect.active) continue;
+      if(dist(x,y,e.rect.x,e.rect.y)<=radius) this._hitEnemy(ei,dmg);
+    }
+    this.cameras.main.shake(180,0.008);
+  }
+
+  // ── AABB ──────────────────────────────────────────────────────────────────
+  _getRect(obj){ const hw=obj.width/2,hh=obj.height/2; return {x1:obj.x-hw,y1:obj.y-hh,x2:obj.x+hw,y2:obj.y+hh}; }
+  _overlaps(a,b){ return a.x1<b.x2&&a.x2>b.x1&&a.y1<b.y2&&a.y2>b.y1; }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  _killBullet(i){
+    const b=this.bullets[i]; b.rect.destroy(); if(b.vis) b.vis.destroy();
+    this.bullets.splice(i,1);
+  }
+
+  _hitEnemy(i,dmg){
+    if(i<0||i>=this.enemies.length) return;
+    const e=this.enemies[i]; if(!e.rect.active) return;
+    e.hp=Math.max(0,e.hp-dmg);
+    // Flash visual sprite white on hit
+    if(e.vis){ e.vis.setTint(0xffffff); this.time.delayedCall(55,()=>{ if(e.vis?.active) e.vis.clearTint(); }); }
+    if(e.hv||e.titan||e.isBoss) this._drawBar(e);
+    // Floating combat text at projected position
+    const pr=project(e.rect.x,e.rect.y);
+    const dmgCol=e.isBoss||e.titan?'#ff6644':e.hv?'#ffaa44':'#ffffff';
+    const dmgTxt=this.add.text(pr.x+rnd(-8,8),e.rect.y-e.rect.height*pr.scale/2-4,
+      dmg>=1?'-'+Math.round(dmg):'-'+dmg.toFixed(1),
+      {fontSize:'12px',fontFamily:'Courier New',color:dmgCol,fontStyle:'bold',stroke:'#000',strokeThickness:2}
+    ).setOrigin(0.5,1).setDepth(22).setAlpha(0.9);
+    this.tweens.add({targets:dmgTxt,y:dmgTxt.y-30,alpha:0,duration:600,ease:'Cubic.easeOut',onComplete:()=>dmgTxt.destroy()});
+    if(e.hp<=0){
+      if(e.isBoss){ this._winLevel(); return; }
+      const gold=e.titan?15:e.hv?5:1;
+      this.sessionGold+=gold; this.score+=e.titan?200:e.hv?50:10;
+      this._goldLabel(pr.x,e.rect.y,gold);
+      this._burst(pr.x,e.rect.y,e.titan?0xcc0000:e.hv?0xff4444:0xff9977);
+      this._removeEnemy(i);
+    }
+  }
+
+  _goldLabel(x,y,amt){
+    const lbl=this.add.text(x,y-8,'+'+amt+'\uD83D\uDCB0',{
+      fontSize:'14px',fontFamily:'Courier New',color:'#eab308',fontStyle:'bold',stroke:'#000',strokeThickness:3,
+    }).setOrigin(0.5,1).setDepth(18);
+    this.tweens.add({targets:lbl,y:lbl.y-30,alpha:0,duration:700,ease:'Cubic.easeOut',onComplete:()=>lbl.destroy()});
+  }
+
+  _popText(x,y,txt,col='#ffffff'){
+    const lbl=this.add.text(x,y,txt,{fontSize:'16px',fontFamily:'Courier New',color:col,fontStyle:'bold',stroke:'#000',strokeThickness:3}).setOrigin(0.5,1).setDepth(20);
+    this.tweens.add({targets:lbl,y:lbl.y-50,alpha:0,duration:900,ease:'Cubic.easeOut',onComplete:()=>lbl.destroy()});
+  }
+
+  _removeEnemy(i){
+    const e=this.enemies[i]; e.rect.destroy(); if(e.vis) e.vis.destroy();
+    if(e.shadow) e.shadow.destroy();
+    if(e.bar) e.bar.destroy(); if(this.boss===e) this.boss=null;
+    this.enemies.splice(i,1);
+  }
+
+  _removeGate(i){
+    const g=this.gates[i]; g.gfx.destroy(); g.lbl.destroy(); g.hit.destroy();
+    if(g.shadow) g.shadow.destroy();
+    this.gates.splice(i,1);
+  }
+
+  // ── Culling ────────────────────────────────────────────────────────────────
+  _cull(){
+    for(let i=this.bullets.length-1;i>=0;i--)
+      if(this.bullets[i].rect.y<-20) this._killBullet(i);
+    for(let i=this.enemies.length-1;i>=0;i--)
+      if(this.enemies[i].rect.y>H+60) this._removeEnemy(i);
+    for(let i=this.gates.length-1;i>=0;i--){
+      const g=this.gates[i];
+      if(g.type==='weapon') continue;
+      if(g.hit.y>H+80) this._removeGate(i);
+    }
+  }
+
+  // ── VFX ───────────────────────────────────────────────────────────────────
+  _burst(x,y,col){
+    for(let i=0;i<7;i++){
+      const a=(Math.PI*2/7)*i,sp=50+Math.random()*60,sz=3+Math.random()*3;
+      const r=this.add.rectangle(x,y,sz,sz,col).setDepth(14);
+      this.tweens.add({targets:r,x:x+Math.cos(a)*sp*0.4,y:y+Math.sin(a)*sp*0.4,alpha:0,scaleX:0.1,scaleY:0.1,duration:350+Math.random()*150,onComplete:()=>r.destroy()});
+    }
+  }
+
+  // ── Wave & Boss ───────────────────────────────────────────────────────────
+  _newWave(){
+    if(this.wave>=MAX_WAVE) return;
+    this.wave++;
+    if(this.wave===MAX_WAVE){
+      this.eSpawn.remove(); this.eSpawn=null; this._spawnBoss();
+      const b=this.add.text(W/2,H/2+60,'⚠ FINAL WAVE ⚠',{fontSize:'22px',fontFamily:'Courier New',color:'#ff00ff',fontStyle:'bold',stroke:'#000',strokeThickness:5}).setOrigin(0.5).setDepth(30).setAlpha(0);
+      this.tweens.add({targets:b,alpha:1,duration:300,yoyo:true,hold:1000,onComplete:()=>b.destroy()});
+      return;
+    }
+    const newDelay=Math.max(ESPAWN_MIN,ESPAWN0-(this.wave-1)*50);
+    this.eSpawn.remove();
+    this.eSpawn=this.time.addEvent({delay:newDelay,callback:this._spawnE,callbackScope:this,loop:true});
+    const b=this.add.text(W/2,H/2,'WAVE '+this.wave,{fontSize:'38px',fontFamily:'Courier New',color:'#4af7ff',fontStyle:'bold',stroke:'#000',strokeThickness:5}).setOrigin(0.5).setDepth(30).setAlpha(0);
+    this.tweens.add({targets:b,alpha:1,scaleX:1.15,scaleY:1.15,duration:280,yoyo:true,hold:500,onComplete:()=>b.destroy()});
+  }
+
+  // ── Win ───────────────────────────────────────────────────────────────────
+  _winLevel(){
+    if(this.over||this.won) return;
+    this.won=true; this.over=true;
+    document.getElementById('pauseBtn').style.display='none';
+    if(this.pl.fireTimer) this.pl.fireTimer.remove();
+    this.pl.sprites.forEach(s=>s.destroy()); this.pl.sprites=[];
+    if(this.eSpawn) this.eSpawn.remove();
+    this.wGSpawn.remove(); this.cGSpawn.remove();
+    this.physics.pause(); this.cameras.main.flash(300,255,255,255);
+    const newTotal=loadGold()+this.sessionGold; saveGold(newTotal);
+    this.add.rectangle(W/2,H/2,W,H,0x000000,0.8).setDepth(40);
+    this.add.text(W/2,H*0.3,'BOSS DEFEATED',{fontSize:'32px',fontFamily:'Courier New',color:'#ff00ff',fontStyle:'bold',stroke:'#000',strokeThickness:6}).setOrigin(0.5).setDepth(50);
+    this.add.text(W/2,H*0.3+54,'SCORE: '+this.score,{fontSize:'20px',fontFamily:'Courier New',color:'#fff'}).setOrigin(0.5).setDepth(50);
+    this.add.text(W/2,H*0.3+86,'\uD83D\uDCB0 Gold Earned: '+this.sessionGold,{fontSize:'16px',fontFamily:'Courier New',color:'#eab308',fontStyle:'bold'}).setOrigin(0.5).setDepth(50);
+    this.time.delayedCall(1500,()=>{ this.scene.start('Cutscene',{score:this.score,gold:newTotal}); });
+  }
+
+  // ── Game Over ─────────────────────────────────────────────────────────────
+  _gameOver(){
+    if(this.over) return;
+    this.over=true;
+    document.getElementById('pauseBtn').style.display='none';
+    if(this.pl.fireTimer) this.pl.fireTimer.remove();
+    this.pl.sprites.forEach(s=>s.destroy()); this.pl.sprites=[];
+    if(this.eSpawn) this.eSpawn.remove();
+    this.wGSpawn.remove(); this.cGSpawn.remove();
+    this.physics.pause(); this.cameras.main.shake(250,0.01);
+    const newTotal=loadGold()+this.sessionGold; saveGold(newTotal);
+    this.add.rectangle(W/2,H/2,W,H,0x000000,0.75).setDepth(40);
+    this.add.text(W/2,H*0.28,'SQUAD WIPED',{fontSize:'30px',fontFamily:'Courier New',color:'#ff4444',fontStyle:'bold',stroke:'#000',strokeThickness:5}).setOrigin(0.5).setDepth(50);
+    this.add.text(W/2,H*0.28+46,'SCORE: '+this.score,{fontSize:'20px',fontFamily:'Courier New',color:'#fff'}).setOrigin(0.5).setDepth(50);
+    this.add.text(W/2,H*0.28+78,'WAVE: '+this.wave+'/'+MAX_WAVE,{fontSize:'14px',fontFamily:'Courier New',color:'#888899'}).setOrigin(0.5).setDepth(50);
+    this.add.text(W/2,H*0.28+112,'\uD83D\uDCB0 Run Gold: '+this.sessionGold,{fontSize:'16px',fontFamily:'Courier New',color:'#eab308',fontStyle:'bold'}).setOrigin(0.5).setDepth(50);
+    this.add.text(W/2,H*0.28+138,'Total Bank: '+newTotal+' Gold',{fontSize:'14px',fontFamily:'Courier New',color:'#ca8a04'}).setOrigin(0.5).setDepth(50);
+    this.time.delayedCall(2000,()=>{ if(window._shopRefresh) window._shopRefresh(); showScreen('screen-title'); });
+  }
+}
+
+// =============================================================================
+// CUTSCENE SCENE
+// =============================================================================
+class CutsceneScene extends Phaser.Scene {
+  constructor(){ super({key:'Cutscene'}); }
+  init(data){ this._data=data||{}; }
+  create(){
+    this.add.rectangle(W/2,H/2,W,H,0x000000);
+    const lines=[
+      {txt:'AREA CLEARED',col:'#ff00ff',y:H*0.28,sz:30},
+      {txt:'Boss Eliminated',col:'#ffffff',y:H*0.28+50,sz:18},
+      {txt:'\uD83D\uDCB0 Gold Banked: '+(this._data.gold||0),col:'#eab308',y:H*0.28+90,sz:16},
+      {txt:'Squad advancing to Sector 2...',col:'#4af7ff',y:H*0.28+134,sz:14},
+      {txt:'Returning to base...',col:'#64748b',y:H*0.28+164,sz:12},
+    ];
+    lines.forEach(({txt,col,y,sz},i)=>{
+      const t=this.add.text(W/2,y+20,txt,{fontSize:sz+'px',fontFamily:'Courier New',color:col,fontStyle:'bold',stroke:'#000',strokeThickness:3}).setOrigin(0.5).setAlpha(0);
+      this.tweens.add({targets:t,alpha:1,y,duration:500,delay:i*400,ease:'Cubic.easeOut'});
+    });
+    const scan=this.add.graphics().setDepth(5).setAlpha(0.06);
+    for(let yy=0;yy<H;yy+=4) scan.fillStyle(0x000000,1).fillRect(0,yy,W,2);
+    this.time.delayedCall(4000,()=>{
+      if(window._g){ window._g.destroy(true); window._g=null; }
+      if(window._shopRefresh) window._shopRefresh();
+      showScreen('screen-levels');
+    });
+  }
+}
+
+// =============================================================================
+// LAUNCH & DOM WIRING
+// =============================================================================
+function startGame(){
+  hideOverlay();
+  document.getElementById('errBox').style.display='none';
+  if(window._g){ window._g.destroy(true); window._g=null; }
+  const stats=calcStartStats(loadUpgrades());
+  try {
+    window._g=new Phaser.Game({
+      type:Phaser.CANVAS, width:W, height:H, backgroundColor:BG,
+      scale:{ mode:Phaser.Scale.FIT, autoCenter:Phaser.Scale.CENTER_BOTH, width:W, height:H },
+      physics:{ default:'arcade', arcade:{ gravity:{y:0}, debug:false } },
+      input:{ activePointers:3 }, disableContextMenu:true,
+      scene:[PlayScene,CutsceneScene],
+      callbacks:{ preBoot:function(g){ g.scene.start('Play',stats); } },
+    });
+  } catch(e){
+    document.getElementById('errBox').textContent='ERR: '+e.message;
+    document.getElementById('errBox').style.display='block';
+    showScreen('screen-title');
+  }
+}
+
+document.getElementById('levelSelectBtn').addEventListener('click',()=>showScreen('screen-levels'));
+document.getElementById('levelSelectBtn').addEventListener('touchstart',e=>{ e.preventDefault(); showScreen('screen-levels'); },{passive:false});
+document.getElementById('backBtn').addEventListener('click',()=>showScreen('screen-title'));
+document.getElementById('backBtn').addEventListener('touchstart',e=>{ e.preventDefault(); showScreen('screen-title'); },{passive:false});
+document.getElementById('lvl1-card').addEventListener('click',startGame);
+document.getElementById('lvl1-card').addEventListener('touchstart',e=>{ e.preventDefault(); startGame(); },{passive:false});
+
+function pauseGame(){ const s=window._g&&window._g.scene.getScene('Play'); if(s) s.scene.pause(); showScreen('screen-pause'); }
+function resumeGame(){ hideOverlay(); const s=window._g&&window._g.scene.getScene('Play'); if(s) s.scene.resume(); }
+function quitToTitle(){ document.getElementById('pauseBtn').style.display='none'; if(window._g){ window._g.destroy(true); window._g=null; } if(window._shopRefresh) window._shopRefresh(); showScreen('screen-title'); }
+
+const pauseBtn=document.getElementById('pauseBtn');
+pauseBtn.addEventListener('click',pauseGame); pauseBtn.addEventListener('touchstart',e=>{ e.preventDefault(); pauseGame(); },{passive:false});
+document.getElementById('resumeBtn').addEventListener('click',resumeGame); document.getElementById('resumeBtn').addEventListener('touchstart',e=>{ e.preventDefault(); resumeGame(); },{passive:false});
+document.getElementById('quitBtn').addEventListener('click',quitToTitle); document.getElementById('quitBtn').addEventListener('touchstart',e=>{ e.preventDefault(); quitToTitle(); },{passive:false});
+
+(function initShop(){
+  function upgCost(def,lv){ return def.costPer*(lv+1); }
+  function statLabel(key,lv){ const u=UPG[key],val=u.base+lv*u.step; if(key==='squad') return val+' units (Lv '+lv+')'; if(key==='dmg') return val.toFixed(1)+' dmg (Lv '+lv+')'; return Math.max(60,val)+'ms (Lv '+lv+')'; }
+  function refresh(){
+    const gold=loadGold(),upgs=loadUpgrades();
+    const show=gold>0||upgs.squadLv>0||upgs.dmgLv>0||upgs.fireLv>0;
+    document.getElementById('goldBank').style.display=show?'block':'none';
+    document.getElementById('shop-panel').style.display=show?'block':'none';
+    document.getElementById('bankAmt').textContent=gold;
+    [['sq-stat','sq-btn','squad',upgs.squadLv],['dmg-stat','dmg-btn','dmg',upgs.dmgLv],['fire-stat','fire-btn','fire',upgs.fireLv]].forEach(([sid,bid,key,lv])=>{
+      const cost=upgCost(UPG[key],lv);
+      document.getElementById(sid).textContent=statLabel(key,lv);
+      const btn=document.getElementById(bid); btn.textContent=cost+'\uD83D\uDCB0'; btn.classList.toggle('disabled',gold<cost);
+    });
+  }
+  function tryBuy(key){ const upgs=loadUpgrades(),lv=upgs[key+'Lv'],cost=upgCost(UPG[key],lv),gold=loadGold(); if(gold<cost) return; upgs[key+'Lv']=lv+1; saveGold(gold-cost); saveUpgrades(upgs); refresh(); }
+  function tryRefund(){ const upgs=loadUpgrades(); let spent=0; ['squad','dmg','fire'].forEach(k=>{ const lv=upgs[k+'Lv']; for(let i=0;i<lv;i++) spent+=UPG[k].costPer*(i+1); }); if(!spent) return; saveGold(loadGold()+spent); saveUpgrades({squadLv:0,dmgLv:0,fireLv:0}); refresh(); }
+  function wire(id,fn){ const b=document.getElementById(id); b.addEventListener('touchstart',e=>{ e.preventDefault(); fn(); },{passive:false}); b.addEventListener('click',fn); }
+  wire('sq-btn',()=>tryBuy('squad')); wire('dmg-btn',()=>tryBuy('dmg')); wire('fire-btn',()=>tryBuy('fire')); wire('refund-btn',tryRefund);
+  refresh(); window._shopRefresh=refresh;
+}());
+</script>
+</body>
+</html>
